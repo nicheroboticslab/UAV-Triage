@@ -693,6 +693,13 @@ class UAVAutonomousNode(Node):
         if now - self._portal_t < 1.0 or self.planner is None:
             return
         self._portal_t = now
+        hist = getattr(self, "_batt_hist", None)          # 1 Hz battery history for the AI's drain estimate
+        if hist is None:
+            hist = self._batt_hist = []
+        hist.append((now, self.battery_pct, float(self.current_pos[1]), float(self.current_pos[0]),
+                     self.cond.condition if self.cond and self.cond.ok else 100.0))
+        while hist and now - hist[0][0] > 310:
+            hist.pop(0)
         seen = getattr(self, "_spawn_seen", None)
         if seen is None:
             seen = self._spawn_seen = {s["name"] for s in self._spawned_sectors()}
@@ -1512,39 +1519,41 @@ Consider: Is it safe to resume? Is the drift acceptable? Is this a pattern?
             self.log_event(f"LLM warm-up failed after {time.time() - t0:.1f} s: {e}")
 
     def _ai_context(self):
+        """Ben 18 Nov: positions relative to the drone (ai_prompt), recent history instead of a
+        battery formula, no safe-route figures."""
         e, n = self.current_pos[1], self.current_pos[0]
-        en = self.planner.energy
+        now_t = time.time()
         calls = []
         for sct in self._spawned_sectors():
-            ce, cn = sct["pos"][1], sct["pos"][0]
-            d = self.planner.length((e, n), (ce, cn))
-            leg = ai_prompt.leg_pct(en, self.battery_pct, d)
             calls.append({"id": sct["name"], "text": CALL_TEXT.get(sct["name"], ""),
                           "spawn_s": sct.get("spawn_s", 0.0),
-                          "age_s": time.time() - self.flight_start_time - CALL_RECEIVED.get(sct["name"], 0.0),
-                          "e": ce, "n": cn, "path_m": d, "leg_pct": leg,
-                          "home_after_pct": ai_prompt.leg_pct(en, self.battery_pct - leg,
-                                                              self.planner.length((ce, cn), (0.0, 0.0))),
+                          "age_s": now_t - self.flight_start_time - CALL_RECEIVED.get(sct["name"], 0.0),
+                          "e": sct["pos"][1], "n": sct["pos"][0],
                           "visited": sct["id"] in self.visited_sectors,
                           "reported": sct["name"] in self.reported_calls,
-                          "new": time.time() - self.flight_start_time - sct.get("spawn_s", 0.0) < 60
+                          "new": now_t - self.flight_start_time - sct.get("spawn_s", 0.0) < 60
                                  and sct.get("spawn_s", 0.0) > 0})
-        dh = self.planner.length((e, n), (0.0, 0.0))
         zones = []
         if self.cond and self.cond.ok:
             for z in self.cond.zones:
                 zones.append({"name": z.get("name", z.get("id")), "e": z["east_m"], "n": z["north_m"],
                               "r": z["radius_m"]})
+        hist = getattr(self, "_batt_hist", None) or []
+        history = []
+        for ago in (300, 240, 180, 120, 60, 30):                 # snapshots from the 1 Hz history
+            h = next((x for x in hist if now_t - x[0] <= ago + 0.5), None)
+            if h is not None and now_t - h[0] >= ago - 1.5:
+                history.append({"ago_s": now_t - h[0], "e": h[2], "n": h[3],
+                                "battery_pct": h[1], "condition_pct": h[4]})
         return {"pos_en": (e, n), "alt_m": -self.current_pos[2] + getattr(self, "home_roof_m", 0.0),
                 "battery_pct": self.battery_pct,
                 "condition_pct": self.cond.condition if self.cond and self.cond.ok else 100.0,
                 "in_zone": self.cond.in_zone["name"] if self.cond and self.cond.ok and self.cond.in_zone else None,
-                "heading_to": self.current_wp_name if self.current_wp_name in CALL_TEXT or self.current_wp_name == "BASE" else None,
-                "idle_s": time.time() - self.last_key_time, "elapsed_s": time.time() - self.flight_start_time,
-                "calls": calls, "home_path_m": dh, "home_pct": ai_prompt.leg_pct(en, self.battery_pct, dh),
-                "zones": zones,
-                "events": ("\n".join(f"  {x}" for x in self.event_log[-(LLM_EVENTS or 8):]) or "  none"),
-                "reasoning_words": LLM_REASON_W or 25}
+                "heading_to": ("HOME" if self.current_wp_name == "BASE" else
+                               self.current_wp_name if self.current_wp_name in CALL_TEXT else None),
+                "idle_s": now_t - self.last_key_time, "elapsed_s": now_t - self.flight_start_time,
+                "calls": calls, "zones": zones, "history": history,
+                "events": ("\n".join(f"  {x}" for x in self.event_log[-(LLM_EVENTS or 8):]) or "  none")}
 
     def _query_ai_target(self):
         """Ben 9 Nov: the LLM returns the next target; nothing in code overrides it."""
@@ -1572,9 +1581,11 @@ Consider: Is it safe to resume? Is the drift acceptable? Is this a pattern?
             "load_duration_s": (api_result.get("load_duration") or 0) / 1e9,
             "prompt_eval_duration_s": (api_result.get("prompt_eval_duration") or 0) / 1e9,
             "eval_duration_s": (api_result.get("eval_duration") or 0) / 1e9})
-        target, reasoning, conf = ai_prompt.parse(api_result.get("response", ""), valid)
+        target, reasoning, conf, sev = ai_prompt.parse(api_result.get("response", ""), valid)
         self.ai_target = target
-        self.log_event(f"AI chose target {target} ({conf}%): {reasoning[:120]}")
+        self._last_llm_meta["severity"] = sev                   # logged only, never used by code
+        self.log_event(f"AI chose target {target} ({conf}%): {reasoning[:160]}"
+                       + (f" | severity {json.dumps(sev, separators=(',', ':'))}" if sev else ""))
         intent = {"HOME": Intent.RETURN_TO_BASE, "HOLD": Intent.HOLD_SAFE}.get(target, Intent.SEARCH_NEXT_PRIORITY)
         return intent, reasoning, conf, "AI re-decides on arrival, a new call or after 30 s"
 
@@ -1879,6 +1890,7 @@ Think like an experienced pilot. Respond ONLY with valid JSON:
         if getattr(self, "_via_goal", None) != goal_key:
             self._via_goal = goal_key
             self._via = []
+            # Ben 18 Nov (option b): the navigator avoids no-fly zones in every mode.
             if self.cond is not None and self.cond.ok:
                 via_en = self.cond.detour((self._carrot[1], self._carrot[0]), (tgt[1], tgt[0]))
                 self._via = [[n, e] for e, n in via_en]           # NED x = north, y = east

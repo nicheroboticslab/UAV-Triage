@@ -49,13 +49,14 @@
       "_note": "Main study (31 Oct). Chosen from tools/llm_bench.py; changing any value changes agent behaviour -> new build tag.",
       "model": "llama3",
       "timeout_s": 15.0,
-      "num_predict": 120,
+      "num_predict": 200,
       "num_ctx": 4096,
       "keep_alive": "60m",
       "json_format": true,
       "events_in_prompt": 8,
       "reasoning_words": 25,
-      "warmup": true
+      "warmup": true,
+      "_num_predict_note": "Ben 18 Nov: 200 (was 120) - the new reply has reasoning + per-call severity before the target."
     },
     "agent_flight": {
       "_note": "Ben 7 Nov: N3 reach radius / look time at a call; N7 no takeover for grace_s after control goes live (per-block override: session block grace_s). 18 Nov: grace 10 -> 15 s (Ben).",
