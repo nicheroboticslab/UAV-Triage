@@ -31,7 +31,8 @@ def show(pid, seq, rows):
 
 def write(block):
     cfg = json.load(open(SESSION)) if os.path.exists(SESSION) else {
-        "tau_levels_s": [2, 5, 12, 30], "episode_min_s": 1.0}
+        "tau_levels_s": [1, 2, 5, 12], "episode_min_s": 0.5}
+    cfg["tau_levels_s"], cfg["episode_min_s"] = [1, 2, 5, 12], 0.5      # Ben 7 Nov
     if not os.path.exists(os.path.join(SETS, f"{block['call_set']}.json")):
         sys.exit(f"Call set {block['call_set']} not found in calls/sets")
     cfg["block"] = block
@@ -66,8 +67,12 @@ def main():
     r = next((r for r in rows if r["block"] == b), None)
     if r is None:
         sys.exit(f"Block {b} not in sequence {seq} (1-{len(rows)})")
-    write({"participant": pid, "sequence": seq, "block": b, "condition": r["condition"],
-           "call_set": r["call_set"], "tau_s": r["tau_s"]})
+    blk = {"participant": pid, "sequence": seq, "block": b, "condition": r["condition"],
+           "call_set": r["call_set"], "tau_s": r["tau_s"]}
+    ba = d.get("baseline_agent") or {}
+    if r["condition"] == "baseline" and ba.get("enabled"):     # N8: agent in baseline after grace_s
+        blk["tau_s"], blk["grace_s"] = ba["tau_s"], ba["grace_s"]
+    write(blk)
     show(pid, seq, [r])
 
 

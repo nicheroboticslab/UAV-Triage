@@ -103,6 +103,15 @@ def truth_for(meta_path, set_id):
     return out
 
 
+def key_version(truth):
+    """Hash of the answer key actually used (call-set truth after key_overrides), so a
+    change of ground truth between runs is visible in every grades file."""
+    import hashlib
+    key = {cid: {"truth": c.get("truth"), "worst": (c.get("condition") or {}).get("worst")}
+           for cid, c in sorted(truth.items())}
+    return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:16]
+
+
 def seg_dist(px, py, ax, ay, bx, by):
     dx, dy = bx - ax, by - ay
     L2 = dx * dx + dy * dy or 1e-9
@@ -259,6 +268,7 @@ def grade(arg):
         print(f"{rid}: no portal logs")
         return None
     truth = truth_for(f["meta"], cfg.get("set_id"))
+    _kv = key_version(truth)
     try:
         bands = json.load(open(os.path.join(REPO, "calls", "tasks", f"{cfg['set_id']}.json")))["dist_bands"]
     except Exception:
@@ -282,6 +292,9 @@ def grade(arg):
         "task_median_response_s": _median([t["response_s"] for t in ts if t.get("response_s") is not None]),
     }
     path = os.path.join(d, f"grades_{rid}.json")
+    out["key_version"] = _kv
+    _c = out.get("condition") or {}
+    out.setdefault("summary", {})["vehicle_survived"] = (not _c.get("destroyed")) if _c else None
     json.dump(out, open(path, "w"), indent=1)
     s = out["summary"]
     print(f"{rid} set {out['set_id']}: reported {s['calls_reported']}/{s['calls']} calls, "

@@ -1,0 +1,14 @@
+{
+ "_help": "camera_view.py image settings (Ben 7 Nov). spotlight=true: dark night world, lit pool where the drone light points; false: day view. contrast/saturation 1 = unchanged. 18 Nov: night_alpha 225 -> 165 (outside the light still readable, just darker).",
+ "contrast": 1.25,
+ "brightness": 8,
+ "saturation": 1.25,
+ "spotlight": true,
+ "night_alpha": 165,
+ "spot_radius": 0.42,
+ "spot_center": [
+  0.5,
+  0.58
+ ],
+ "spot_soft": 0.55
+}

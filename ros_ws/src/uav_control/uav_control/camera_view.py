@@ -52,6 +52,18 @@ WINDOW_TITLE = "EGLe Camera"
 DRONE = "egle_drone"
 
 DARKEN_ALPHA = 70        # 0-255, overall dimming for overcast/rain
+# Ben 7 Nov: image enhancement and night spotlight, settings in camera.json (repo root)
+VIEW = {"contrast": 1.25, "brightness": 8, "saturation": 1.25, "spotlight": True,
+        "night_alpha": 225, "spot_radius": 0.42, "spot_center": [0.5, 0.58], "spot_soft": 0.45}
+try:
+    VIEW.update({k: v for k, v in json.load(open(os.path.join(REPO, "camera.json"))).items()
+                 if not k.startswith("_")})
+except Exception:
+    pass
+try:
+    import numpy as np
+except Exception:
+    np = None
 RAIN_STREAKS = 900
 RAIN_ALPHA = 110         # projector washes out faint streaks (Ben 24 Oct); constant, no flicker
 
@@ -120,6 +132,38 @@ def read_state():
 # ---------------------------------------------------------------- rain look
 RAIN_FALL_PX_S = 0.15     # fall speed, in screen heights per second (slow)
 RAIN_SLANT = 0.12         # horizontal drift per unit of fall (wind)
+
+
+def enhance(data, w, h):
+    """Contrast / brightness / saturation boost of the raw RGB frame (numpy; no-op without it)."""
+    if np is None or (VIEW["contrast"] == 1 and VIEW["saturation"] == 1 and not VIEW["brightness"]):
+        return data
+    a = np.frombuffer(data[: w * h * 3], np.uint8).reshape(h, w, 3).astype(np.float32)
+    g = a.mean(axis=2, keepdims=True)
+    a = g + (a - g) * VIEW["saturation"]
+    a = (a - 128.0) * VIEW["contrast"] + 128.0 + VIEW["brightness"]
+    return np.clip(a, 0, 255).astype(np.uint8).tobytes()
+
+
+def spotlight(size):
+    """Night: everything dark except a soft-edged pool of light where the drone's
+    light points (lower centre). Static layer: no flicker (photosensitivity)."""
+    w, h = size
+    surf = pygame.Surface(size, pygame.SRCALPHA)
+    if np is None:
+        surf.fill((0, 0, 0, int(VIEW["night_alpha"] * 0.6)))
+        return surf
+    cx, cy = VIEW["spot_center"][0] * w, VIEW["spot_center"][1] * h
+    r = VIEW["spot_radius"] * h
+    yy, xx = np.mgrid[0:h, 0:w]
+    d = np.hypot((xx - cx) / 1.35, yy - cy) / r              # wider than tall
+    soft = max(0.05, VIEW["spot_soft"])
+    t = np.clip((d - (1.0 - soft)) / soft, 0.0, 1.0)
+    alpha = (t * t * (3 - 2 * t) * VIEW["night_alpha"]).astype(np.uint8)
+    pa = pygame.surfarray.pixels_alpha(surf)
+    pa[:, :] = alpha.T
+    del pa
+    return surf
 
 
 class Rain:
@@ -375,15 +419,13 @@ def draw_status(screen, state, font):
         else:
             parts.append((f"Condition {c:.0f} %", (255, 90, 80) if c <= 25 else ((255, 200, 60) if c <= 60 else (230, 230, 230))))
     if parts:
+        # Ben 18 Nov: battery and condition at the top right (the timer is gone), so the
+        # status message on the left is never covered.
         rend = [font.render(tx, True, col) for tx, col in parts]
         gap = font.get_height() * 2
-        x = sw // 2 - (sum(r.get_width() for r in rend) + gap * (len(rend) - 1)) // 2
+        x = sw - 16 - (sum(r.get_width() for r in rend) + gap * (len(rend) - 1))
         for r in rend:
             screen.blit(r, (x, 8)); x += r.get_width() + gap
-    ft = state.get("flight_time")
-    if ft:
-        t = font.render(ft, True, (230, 230, 230))
-        screen.blit(t, (sw - t.get_width() - 16, 8))
 
 
 # ---------------------------------------------------------------- block end
@@ -410,6 +452,7 @@ def draw_block_end(screen, font, n):
 
 # ---------------------------------------------------------------- main
 def main():
+    spot = None
     topic = sys.argv[sys.argv.index("--topic") + 1] if "--topic" in sys.argv else None
     node = Node()
     if topic is None:
@@ -497,12 +540,15 @@ def main():
             continue
         if fr is not None and len(fr[2]) >= fr[0] * fr[1] * 3:
             w, h, data = fr
-            img = pygame.image.frombuffer(data[: w * h * 3], (w, h), "RGB")
+            img = pygame.image.frombuffer(enhance(data, w, h), (w, h), "RGB")
             screen.blit(pygame.transform.smoothscale(img, (sw, sh)), (0, 0))
             if overlay_size != (sw, sh):
                 overlay, overlay_size = Rain((sw, sh)), (sw, sh)
+                spot = spotlight((sw, sh)) if VIEW["spotlight"] else None
                 status_font = pygame.font.SysFont("dejavusans", max(16, sh // 32), bold=True)
             overlay.draw(screen)
+            if spot is not None:
+                screen.blit(spot, (0, 0))
         else:
             screen.fill((20, 22, 26))
             if status_font is None:
