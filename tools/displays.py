@@ -40,6 +40,14 @@ def monitors():
 
 
 def config():
+    try:                                     # Ben 18 Nov: central study.json, section "displays"
+        sys.path.insert(0, os.path.join(REPO, "ros_ws", "src", "uav_control", "uav_control"))
+        import study_config
+        d = study_config.load().get("displays")
+        if isinstance(d, dict):
+            return {k: v for k, v in d.items() if not k.startswith("_")}
+    except Exception:
+        pass
     try:
         return {k: v for k, v in json.load(open(CFG)).items() if not k.startswith("_")}
     except FileNotFoundError:

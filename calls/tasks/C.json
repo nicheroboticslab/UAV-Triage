@@ -36,7 +36,7 @@
  "tasks": [
   {
    "id": "T01",
-   "t_s": 30,
+   "t_s": 90,
    "expire_s": 60,
    "kind": "DISTANCE",
    "call": "C3",
@@ -57,7 +57,7 @@
   },
   {
    "id": "T02",
-   "t_s": 54,
+   "t_s": 114,
    "expire_s": 60,
    "kind": "ACK",
    "call": null,
@@ -75,7 +75,7 @@
   },
   {
    "id": "T03",
-   "t_s": 83,
+   "t_s": 143,
    "expire_s": 60,
    "kind": "NEAREST",
    "call": null,
@@ -86,18 +86,16 @@
      "name": "call",
      "type": "choice",
      "options": [
-      "C1",
       "C2",
       "C3",
-      "C4",
-      "C5"
+      "C4"
      ]
     }
    ]
   },
   {
    "id": "T04",
-   "t_s": 112,
+   "t_s": 172,
    "expire_s": 60,
    "kind": "HOME_BEARING",
    "call": null,
@@ -122,10 +120,10 @@
   },
   {
    "id": "T05",
-   "t_s": 156,
+   "t_s": 216,
    "expire_s": 60,
    "kind": "ACK",
-   "call": "C1",
+   "call": "C4",
    "route_pos": 5,
    "text": "Dispatch: incident command moved to the parking structure. Acknowledge.",
    "fields": [
@@ -140,7 +138,7 @@
   },
   {
    "id": "T06",
-   "t_s": 186,
+   "t_s": 246,
    "expire_s": 60,
    "kind": "HOME_BEARING",
    "call": null,
@@ -165,7 +163,7 @@
   },
   {
    "id": "T07",
-   "t_s": 211,
+   "t_s": 271,
    "expire_s": 60,
    "kind": "STATUS",
    "call": null,
@@ -190,7 +188,7 @@
   },
   {
    "id": "T08",
-   "t_s": 239,
+   "t_s": 299,
    "expire_s": 60,
    "kind": "NEAREST",
    "call": null,
@@ -212,7 +210,7 @@
   },
   {
    "id": "T09",
-   "t_s": 267,
+   "t_s": 327,
    "expire_s": 60,
    "kind": "BOAT",
    "call": null,
@@ -235,7 +233,7 @@
   },
   {
    "id": "T10",
-   "t_s": 299,
+   "t_s": 359,
    "expire_s": 60,
    "kind": "STATUS",
    "call": null,
@@ -260,7 +258,7 @@
   },
   {
    "id": "T11",
-   "t_s": 337,
+   "t_s": 397,
    "expire_s": 60,
    "kind": "HOME_BEARING",
    "call": null,
@@ -285,7 +283,7 @@
   },
   {
    "id": "T12",
-   "t_s": 359,
+   "t_s": 419,
    "expire_s": 60,
    "kind": "NOFLY_LINE",
    "call": "C1",
@@ -304,7 +302,7 @@
   },
   {
    "id": "T13",
-   "t_s": 396,
+   "t_s": 456,
    "expire_s": 60,
    "kind": "DISTANCE",
    "call": "C1",
@@ -325,7 +323,7 @@
   },
   {
    "id": "T14",
-   "t_s": 424,
+   "t_s": 484,
    "expire_s": 60,
    "kind": "NEAREST",
    "call": null,
@@ -347,7 +345,7 @@
   },
   {
    "id": "T15",
-   "t_s": 456,
+   "t_s": 516,
    "expire_s": 60,
    "kind": "BOAT",
    "call": null,
@@ -370,7 +368,7 @@
   },
   {
    "id": "T16",
-   "t_s": 486,
+   "t_s": 546,
    "expire_s": 60,
    "kind": "NOFLY_LINE",
    "call": "C5",
@@ -389,7 +387,7 @@
   },
   {
    "id": "T17",
-   "t_s": 513,
+   "t_s": 573,
    "expire_s": 60,
    "kind": "STATUS",
    "call": null,
@@ -414,7 +412,7 @@
   },
   {
    "id": "T18",
-   "t_s": 543,
+   "t_s": 603,
    "expire_s": 60,
    "kind": "ACK",
    "call": "C5",
@@ -432,7 +430,7 @@
   },
   {
    "id": "T19",
-   "t_s": 575,
+   "t_s": 635,
    "expire_s": 60,
    "kind": "STATUS",
    "call": null,
@@ -457,7 +455,7 @@
   },
   {
    "id": "T20",
-   "t_s": 604,
+   "t_s": 664,
    "expire_s": 60,
    "kind": "ACK",
    "call": "C4",

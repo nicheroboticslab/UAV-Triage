@@ -29,6 +29,11 @@ G = 9.81
 
 
 def load_config(path=None):
+    if path is None and "UAV_BATTERY" not in os.environ:
+        import study_config                         # Ben 18 Nov: central study.json, section "battery"
+        d = study_config.load().get("battery")
+        if isinstance(d, dict):
+            return d, study_config.PATH + "#battery"
     path = path or os.environ.get("UAV_BATTERY", DEFAULT_PATH)
     with open(path) as f:
         return json.load(f), path
@@ -66,10 +71,20 @@ class PowerModel:
         return self.level(V) + self.m * G * climb, V
 
 
+def drain_scale(cfg):
+    """battery.json battery.drain_scale: multiplier on the drain rate (default 1.0)."""
+    try:
+        return max(0.05, float(cfg["battery"].get("drain_scale", 1.0)))
+    except Exception:
+        return 1.0
+
+
 class Battery:
     def __init__(self, cfg):
         b = cfg["battery"]
-        self.energy_wh = b["usable_energy_wh"]
+        # Ben 18 Nov: drain_scale (battery.json) scales how fast the battery empties:
+        # 1.0 = model rate, 0.75 = 25 % slower (energy budget / 0.75). Same for the reserve rate.
+        self.energy_wh = b["usable_energy_wh"] / drain_scale(cfg)
         self.v_nom = b["nominal_voltage_v"]
         self.q_ah = self.energy_wh / self.v_nom
         self.model = b.get("voltage_model", "constant")
@@ -116,7 +131,7 @@ class BatterySystem:
         # reserve_pct_per_100m per 100 m flown; below reserve_slow_ms (hover, slow
         # flight) it keeps draining at the power-model rate. 0 % -> 'depleted'.
         self.reserve_pct = g.get("reserve_pct")
-        self.reserve_per_100m = float(g.get("reserve_pct_per_100m", 1.0))
+        self.reserve_per_100m = float(g.get("reserve_pct_per_100m", 1.0)) * drain_scale(cfg)
         self.reserve_slow_ms = float(g.get("reserve_slow_ms", 2.0))
         self.in_reserve = False
         self.depleted = False

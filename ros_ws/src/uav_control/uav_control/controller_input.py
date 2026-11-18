@@ -83,11 +83,27 @@ LEASH_Z = 3.0
 # Ben 18 Nov: "body" = left stick moves the drone relative to its nose (commercial drones);
 # "map" = left stick up always moves north on the map, regardless of heading.
 STICK_FRAME = "body"
+# Ben 18 Nov: every gamepad-feel setting can be overridden in study.json, section "controls"
+# (legacy: controls.json). Keys: max_speed_ms, expo, accel_xy, brake_xy, accel_z, alt_rate_ms,
+# max_yaw_rate_dps, leash_xy_m, leash_z_m, deadzone, cross_ratio, stick_frame.
 try:
-    _cfg = json.load(open(os.path.join(os.path.expanduser(os.environ.get("UAV_REPO", "~/UAV-Triage")), "controls.json")))
-    STICK_FRAME = str(_cfg.get("stick_frame", STICK_FRAME)).lower()
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import study_config
+    _cfg = study_config.section("controls", legacy="controls.json")
 except Exception:
-    pass
+    _cfg = {}
+MAX_SPEED = float(_cfg.get("max_speed_ms", MAX_SPEED))
+EXPO = float(_cfg.get("expo", EXPO))
+ACCEL_XY = float(_cfg.get("accel_xy", ACCEL_XY))
+BRAKE_XY = float(_cfg.get("brake_xy", BRAKE_XY))
+ACCEL_Z = float(_cfg.get("accel_z", ACCEL_Z))
+ALT_RATE = float(_cfg.get("alt_rate_ms", ALT_RATE))
+MAX_YAW_RATE = float(_cfg.get("max_yaw_rate_dps", MAX_YAW_RATE))
+LEASH_XY = float(_cfg.get("leash_xy_m", LEASH_XY))
+LEASH_Z = float(_cfg.get("leash_z_m", LEASH_Z))
+DEADZONE = float(_cfg.get("deadzone", DEADZONE))
+CROSS_RATIO = float(_cfg.get("cross_ratio", CROSS_RATIO))
+STICK_FRAME = str(_cfg.get("stick_frame", STICK_FRAME)).lower()
 MIN_ALT_M = 1.0       # never command below 1 m
 IDLE_RESET_S = 0.5    # stopped and centred this long = next input starts a new burst
 

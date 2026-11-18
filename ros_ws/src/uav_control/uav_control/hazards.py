@@ -36,6 +36,13 @@ GRID = 50.0
 
 
 def load_config(path=None):
+    if path is None:
+        import study_config                         # Ben 18 Nov: central study.json, section "condition"
+        d = study_config.load().get("condition")
+        if isinstance(d, dict):
+            cfg = dict(DEFAULTS) if "DEFAULTS" in globals() else {}
+            cfg.update({k: v for k, v in d.items() if not k.startswith("_")})
+            return cfg
     path = path or os.path.join(REPO, "condition.json")
     cfg = dict(DEFAULTS)
     try:

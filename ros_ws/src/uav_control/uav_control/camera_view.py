@@ -56,7 +56,8 @@ DARKEN_ALPHA = 70        # 0-255, overall dimming for overcast/rain
 VIEW = {"contrast": 1.25, "brightness": 8, "saturation": 1.25, "spotlight": True,
         "night_alpha": 225, "spot_radius": 0.42, "spot_center": [0.5, 0.58], "spot_soft": 0.45}
 try:
-    VIEW.update({k: v for k, v in json.load(open(os.path.join(REPO, "camera.json"))).items()
+    import study_config                             # Ben 18 Nov: central study.json, section "camera"
+    VIEW.update({k: v for k, v in study_config.section("camera", legacy="camera.json").items()
                  if not k.startswith("_")})
 except Exception:
     pass
@@ -108,6 +109,7 @@ class Latest:
                 yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
                 with self.lock:
                     self.pose = (p.position.x, p.position.y, yaw)
+                    self.z = p.position.z          # N6: vertical speed for the rain
                 return
 
 
@@ -132,6 +134,12 @@ def read_state():
 # ---------------------------------------------------------------- rain look
 RAIN_FALL_PX_S = 0.15     # fall speed, in screen heights per second (slow)
 RAIN_SLANT = 0.12         # horizontal drift per unit of fall (wind)
+# Ben 7 Nov (N6): heavier rain inside red (no-fly) areas; on-screen fall speed follows the
+# drone's vertical motion (climbing into the rain -> faster, descending with it -> slower).
+RAIN_ZONE_EXTRA = 900     # extra streaks inside a red area (doubles the density)
+RAIN_ZONE_FADE_S = 1.5    # density ramps in/out over this time (no sudden brightness change)
+RAIN_VZ_GAIN = 0.12       # fall-speed change per m/s of climb
+RAIN_SPEED_MIN, RAIN_SPEED_MAX = 0.35, 2.5
 
 
 def enhance(data, w, h):
@@ -176,21 +184,28 @@ class Rain:
         w, h = size
         rnd = random.Random(20261023)
         self.drops = [[rnd.uniform(0, w), rnd.uniform(0, h), rnd.uniform(15, 35), rnd.uniform(0.8, 1.2)]
-                      for _ in range(RAIN_STREAKS)]
+                      for _ in range(RAIN_STREAKS + RAIN_ZONE_EXTRA)]
+        self.zone_mix = 0.0         # 0 = outside red areas, 1 = inside (faded)
+        self.speed = 1.0
         self.dark = pygame.Surface(size, pygame.SRCALPHA)
         self.dark.fill((10, 12, 18, DARKEN_ALPHA))
         self.layer = pygame.Surface(size, pygame.SRCALPHA)
         self.t = time.time()
 
-    def draw(self, screen):
+    def draw(self, screen, vz_up=0.0, in_zone=False):
         w, h = self.size
         now = time.time()
         dt = min(0.1, now - self.t)
         self.t = now
+        step = dt / RAIN_ZONE_FADE_S
+        self.zone_mix = min(1.0, self.zone_mix + step) if in_zone else max(0.0, self.zone_mix - step)
+        want = min(RAIN_SPEED_MAX, max(RAIN_SPEED_MIN, 1.0 + RAIN_VZ_GAIN * vz_up))
+        self.speed += (want - self.speed) * min(1.0, dt * 3.0)       # smooth, no jumps
+        n = RAIN_STREAKS + int(RAIN_ZONE_EXTRA * self.zone_mix)
         self.layer.fill((0, 0, 0, 0))
         col = (200, 205, 215, RAIN_ALPHA)
-        for d in self.drops:
-            dy = RAIN_FALL_PX_S * h * d[3] * dt
+        for d in self.drops[:n]:
+            dy = RAIN_FALL_PX_S * h * d[3] * dt * self.speed
             d[1] += dy
             d[0] -= dy * RAIN_SLANT
             if d[1] > h + 25:
@@ -344,7 +359,12 @@ class MiniMap:
         # call pins; calls outside the view get a marker on the edge pointing at them
         rr = max(7, side // 36)
         m = rr + 4
+        if time.time() - getattr(self, "_sc_t", 0.0) > 0.5:          # pilot state, twice a second
+            self._sc, self._sc_t = (read_state() or {}).get("spawned_calls"), time.time()
+        sc = self._sc
         for cid, e, n in self.pins:
+            if isinstance(sc, list) and cid not in sc:
+                continue                                    # call not dispatched yet (Ben 9 Nov)
             x, y = to_px(e, n)
             if m <= x <= side - m and m <= y <= side - m:
                 pygame.draw.circle(view, MAP_RGB["pin"], (x, y), rr)
@@ -453,6 +473,7 @@ def draw_block_end(screen, font, n):
 # ---------------------------------------------------------------- main
 def main():
     spot = None
+    rain_z, rain_t, rain_vz = None, time.time(), 0.0
     topic = sys.argv[sys.argv.index("--topic") + 1] if "--topic" in sys.argv else None
     node = Node()
     if topic is None:
@@ -546,7 +567,12 @@ def main():
                 overlay, overlay_size = Rain((sw, sh)), (sw, sh)
                 spot = spotlight((sw, sh)) if VIEW["spotlight"] else None
                 status_font = pygame.font.SysFont("dejavusans", max(16, sh // 32), bold=True)
-            overlay.draw(screen)
+            z = getattr(latest, "z", None)
+            if z is not None and rain_z is not None and now > rain_t:
+                vz = (z - rain_z) / max(1e-3, now - rain_t)          # world z up: + = climbing
+                rain_vz += (vz - rain_vz) * 0.3
+            rain_z, rain_t = z, now
+            overlay.draw(screen, rain_vz, bool(state.get("nofly_zone")))
             if spot is not None:
                 screen.blit(spot, (0, 0))
         else:

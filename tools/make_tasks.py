@@ -35,6 +35,17 @@ import sys
 REPO = os.path.expanduser(os.environ.get("UAV_REPO", "~/UAV-Triage"))
 SETS = ["BASELINE", "A", "B", "C", "D", "E"]
 EXPIRE_S = 60
+TASK_START_S, TASK_SPACING_S = 90, 30
+import sys as _sys  # noqa: E402
+_sys.path.insert(0, os.path.join(REPO, "ros_ws", "src", "uav_control", "uav_control"))
+try:                                     # Ben 18 Nov: central study.json, section "tasks"
+    import study_config
+    _t = study_config.section("tasks")
+    EXPIRE_S = int(_t.get("expire_s", EXPIRE_S))
+    TASK_START_S = int(_t.get("start_s", TASK_START_S))
+    TASK_SPACING_S = int(_t.get("spacing_s", TASK_SPACING_S))
+except Exception:
+    pass
 # (time after START in s, kind, route position 1-5 for call-specific requests)
 # Ben 24 Oct 17:52: one request every 30 s (was ~47 s) to overload the operator; 20
 # requests, 30-600 s after START, each expiring after 60 s (so 2-3 can be open at once).
@@ -49,7 +60,7 @@ for _i, _k in enumerate(_KINDS):
     if _k in _POS:
         _rp = _POS[_k][_used.get(_k, 0)]
         _used[_k] = _used.get(_k, 0) + 1
-    SCHEDULE.append((30 + 30 * _i, _k, _rp))
+    SCHEDULE.append((TASK_START_S + TASK_SPACING_S * _i, _k, _rp))
 ACK_TEXT = [
     "Dispatch: Engine 3 is staging at home base. Acknowledge.",
     "Dispatch: a swift-water rescue team has been requested for the area near {call}. Acknowledge.",
@@ -124,8 +135,15 @@ def build(set_id):
     call_ids = sorted(by_loc.values())
     tasks, n_ack = [], 0
     sched, ack_text = schedule_for(set_id)
+    spawn = {c["call_id"]: float(c.get("spawn_s", 0) or 0) for c in cs["calls"]}
     for i, (t, kind, rp) in enumerate(sched):
         call = route_calls[rp - 1] if rp else None
+        # Ben 9 Nov: calls are dispatched over time; a request may only name or list calls
+        # the operator already knows about at that moment.
+        known = [c for c in route_calls if spawn.get(c, 0) <= t]
+        if call and spawn.get(call, 0) > t:
+            call = known[(rp - 1) % len(known)] if known else None
+        call_ids = sorted(known) or sorted(by_loc.values())
         task = {"id": f"T{i + 1:02d}", "t_s": t, "expire_s": EXPIRE_S, "kind": kind, "call": call,
                 "route_pos": rp}
         if kind == "ACK":

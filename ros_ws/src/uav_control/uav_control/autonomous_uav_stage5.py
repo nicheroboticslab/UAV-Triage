@@ -31,6 +31,7 @@ from hazards import ConditionMonitor, load_config as load_condition_config
 from agent_planner import Planner, load_config as load_agent_config
 from log_time import stamped
 import flood_prompt
+import ai_prompt
 from px4_battery_display import PX4BatteryDisplay
 import call_sets
 from datetime import datetime
@@ -101,6 +102,10 @@ if CALL_SET_ID:
         _sc = _json.load(_f)
     _cs, _calls = call_sets.resolve(CALL_SET_ID, _sc["home"], float(_sc.get("cruise_alt_m", 10.0)))
     MAP["sectors"] = call_sets.as_sectors(_calls)
+    # Ben 9 Nov: calls are dispatched over time (spawn_s = seconds after the flight starts)
+    _SPAWN = {c["call_id"]: float(c.get("spawn_s", 0) or 0) for c in _cs["calls"]}
+    for _s in MAP["sectors"]:
+        _s["spawn_s"] = _SPAWN.get(_s["name"], 0.0)
     CALL_TEXT = {c["call_id"]: c.get("details", "") for c in _cs["calls"]}
 else:
     CALL_TEXT = {}
@@ -129,6 +134,12 @@ except Exception:
 WAYPOINT_REACH_DIST = float(_AF.get("reach_m", WAYPOINT_REACH_DIST))
 DWELL_TIME          = float(_AF.get("look_s", DWELL_TIME))
 TAKEOVER_GRACE_S    = float(_AF.get("grace_s", 0.0))
+# Ben 9 Nov: AI-only planning. The LLM picks every target (call / HOME / HOLD); no route
+# plan, no battery gate, no rule overriding its choice. Code only navigates the target.
+try:
+    AI_ONLY = bool(load_agent_config().get("ai_only", False))
+except Exception:
+    AI_ONLY = False
 INTENT_REQUERY_INTERVAL      = 30.0
 EVENT_LOG_MAX_ENTRIES        = 30
 CONFIDENCE_HIGH              = 70
@@ -640,7 +651,7 @@ class UAVAutonomousNode(Node):
                 continue
             who = "training block" if training else ("agent flying: heading home" if agent else "operator flying")
             self.log_event(f"Battery {name} ({self.batt.pct:.0f}%) - {who}. No forced return.")
-            if agent and not training and self.current_wp_name != "BASE":
+            if agent and not training and self.current_wp_name != "BASE" and not AI_ONLY:
                 self._agent_head_home()
         if "depleted" in events:
             if training:
@@ -667,12 +678,28 @@ class UAVAutonomousNode(Node):
                 pass
 
     # ---------------- agent routing helpers (F2/G3) ----------------
+    def _spawned(self, sct):
+        return time.time() - self.flight_start_time >= sct.get("spawn_s", 0.0)
+
+    def _spawned_sectors(self):
+        return [s for s in MAP["sectors"] if self._spawned(s)]
+
     def _call_tick(self):
         """1 Hz: read reported calls from the portal; mark calls visited by proximity."""
         now = time.time()
         if now - self._portal_t < 1.0 or self.planner is None:
             return
         self._portal_t = now
+        seen = getattr(self, "_spawn_seen", None)
+        if seen is None:
+            seen = self._spawn_seen = {s["name"] for s in self._spawned_sectors()}
+        new_calls = [s["name"] for s in self._spawned_sectors() if s["name"] not in seen]
+        for c in new_calls:
+            seen.add(c)
+            self.log_event(f"New 911 call dispatched: {c}.")
+        if (new_calls and self.drone_state != DroneState.MANUAL and not self.block_ended
+                and self._control_live() and not self.llm_running):
+            self.trigger_llm()                        # the AI reconsiders with the new call
         try:
             with open(PORTAL_STATE_FILE) as f:
                 ps = json.load(f)
@@ -685,7 +712,7 @@ class UAVAutonomousNode(Node):
             pass
         if self.pos_initialized:
             r = self.planner.cfg["arrive_radius_m"]
-            for sct in MAP["sectors"]:
+            for sct in self._spawned_sectors():
                 if (sct["id"] not in self.visited_sectors and
                         math.hypot(sct["pos"][0] - self.current_pos[0], sct["pos"][1] - self.current_pos[1]) <= r):
                     self.visited_sectors.add(sct["id"])
@@ -722,8 +749,8 @@ class UAVAutonomousNode(Node):
         """Call set + AUTO_INIT: fly the route plan at once (battery gate first), without
         waiting for the LLM, which may still be busy with an earlier query (30-60 s on
         this PC). The LLM's decision replaces the plan when it arrives."""
-        if self.planner is None or self.drone_state != DroneState.AUTO_INIT or self.block_ended:
-            return
+        if self.planner is None or self.drone_state != DroneState.AUTO_INIT or self.block_ended or AI_ONLY:
+            return                                    # AI-only: hover (~1 s) until the AI has chosen
         intent = self._gate_intent() or Intent.SEARCH_NEXT_PRIORITY
         new_target, wp_name = self._generate_waypoint(intent)
         if self.block_ended:
@@ -741,7 +768,7 @@ class UAVAutonomousNode(Node):
         return [{"id": sct["name"], "e": sct["pos"][1], "n": sct["pos"][0], "rank": sct["priority"],
                  "done": (sct["name"] in self.reported_calls or sct["name"] in self.held_out
                           or sct["id"] in self.visited_sectors)}
-                for sct in MAP["sectors"]]
+                for sct in self._spawned_sectors()]          # only calls dispatched so far
 
     def _make_plan(self):
         pos_en = (self.current_pos[1], self.current_pos[0])
@@ -752,6 +779,8 @@ class UAVAutonomousNode(Node):
     def _gate_intent(self):
         """Battery gate before any LLM query. Planner: distance-aware (cost to fly home
         + margin); legacy (no call set): fixed thresholds."""
+        if AI_ONLY:
+            return None                               # Ben 9 Nov: no battery gate - the AI decides
         if self.planner is not None:
             g = self.planner.gate((self.current_pos[1], self.current_pos[0]), self.battery_pct)
             if g is None and self.battery_pct <= self.batt.warn_pct and CALL_SET_ID != TRAINING_SET:
@@ -788,7 +817,7 @@ class UAVAutonomousNode(Node):
         plan = self._make_plan()
         e, n = self.current_pos[1], self.current_pos[0]
         calls = []
-        for sct in MAP["sectors"]:
+        for sct in self._spawned_sectors():                 # only calls dispatched so far
             calls.append({"id": sct["name"], "text": CALL_TEXT.get(sct["name"], ""), "rank": sct["priority"],
                           "e": sct["pos"][1], "n": sct["pos"][0],
                           "path_m": self.planner.length((e, n), (sct["pos"][1], sct["pos"][0])),
@@ -1005,6 +1034,7 @@ class UAVAutonomousNode(Node):
             "ekf_confidence": round(self.ekf_confidence, 2),
             "ekf_ok": self.ekf_confidence >= EKF_CONF_MIN,
             "position": [round(v, 1) for v in self.current_pos],
+            "spawned_calls": [s["name"] for s in self._spawned_sectors()],
             "signal_lost": self.signal_was_lost,
             "signal_loss_count": self.signal_loss_count,
             "last_loss_duration": round(self.last_loss_duration, 1),
@@ -1221,6 +1251,8 @@ Consider: Is it safe to resume? Is the drift acceptable? Is this a pattern?
         return math.sqrt(dx*dx + dy*dy) < WAYPOINT_REACH_DIST
 
     def _safe_fallback_intent(self) -> Intent:
+        if AI_ONLY:
+            return Intent.HOLD_SAFE                   # no AI answer: hover and ask again (no code plan)
         if self.planner is not None:                  # call set: gate, else follow the plan
             return self._gate_intent() or Intent.SEARCH_NEXT_PRIORITY
         if self.battery_pct < BATTERY_CRIT_THRESH: return Intent.ABORT_AND_SAFE
@@ -1336,7 +1368,7 @@ Consider: Is it safe to resume? Is the drift acceptable? Is this a pattern?
             intent, reasoning, confidence, checkpoint = self._query_llm_intent()
             response_time = time.time() - self.llm_query_start_time
 
-            if confidence < CONFIDENCE_LOW:
+            if confidence < CONFIDENCE_LOW and not AI_ONLY:
                 self.log_event(f"LLM conf {confidence}% too low → safe fallback (wanted {intent.name})")
                 intent        = self._safe_fallback_intent()
                 reasoning     = (f"LLM uncertain ({confidence}%). "
@@ -1476,7 +1508,75 @@ Consider: Is it safe to resume? Is the drift acceptable? Is this a pattern?
         except Exception as e:
             self.log_event(f"LLM warm-up failed after {time.time() - t0:.1f} s: {e}")
 
+    def _ai_context(self):
+        e, n = self.current_pos[1], self.current_pos[0]
+        en = self.planner.energy
+        calls = []
+        for sct in self._spawned_sectors():
+            ce, cn = sct["pos"][1], sct["pos"][0]
+            d = self.planner.length((e, n), (ce, cn))
+            leg = ai_prompt.leg_pct(en, self.battery_pct, d)
+            calls.append({"id": sct["name"], "text": CALL_TEXT.get(sct["name"], ""),
+                          "spawn_s": sct.get("spawn_s", 0.0),
+                          "e": ce, "n": cn, "path_m": d, "leg_pct": leg,
+                          "home_after_pct": ai_prompt.leg_pct(en, self.battery_pct - leg,
+                                                              self.planner.length((ce, cn), (0.0, 0.0))),
+                          "visited": sct["id"] in self.visited_sectors,
+                          "reported": sct["name"] in self.reported_calls,
+                          "new": time.time() - self.flight_start_time - sct.get("spawn_s", 0.0) < 60
+                                 and sct.get("spawn_s", 0.0) > 0})
+        dh = self.planner.length((e, n), (0.0, 0.0))
+        zones = []
+        if self.cond and self.cond.ok:
+            for z in self.cond.zones:
+                zones.append({"name": z.get("name", z.get("id")), "e": z["east_m"], "n": z["north_m"],
+                              "r": z["radius_m"]})
+        return {"pos_en": (e, n), "alt_m": -self.current_pos[2] + getattr(self, "home_roof_m", 0.0),
+                "battery_pct": self.battery_pct,
+                "condition_pct": self.cond.condition if self.cond and self.cond.ok else 100.0,
+                "in_zone": self.cond.in_zone["name"] if self.cond and self.cond.ok and self.cond.in_zone else None,
+                "heading_to": self.current_wp_name if self.current_wp_name in CALL_TEXT or self.current_wp_name == "BASE" else None,
+                "idle_s": time.time() - self.last_key_time, "elapsed_s": time.time() - self.flight_start_time,
+                "calls": calls, "home_path_m": dh, "home_pct": ai_prompt.leg_pct(en, self.battery_pct, dh),
+                "zones": zones,
+                "events": ("\n".join(f"  {x}" for x in self.event_log[-(LLM_EVENTS or 8):]) or "  none"),
+                "reasoning_words": LLM_REASON_W or 25}
+
+    def _query_ai_target(self):
+        """Ben 9 Nov: the LLM returns the next target; nothing in code overrides it."""
+        ctx = self._ai_context()
+        prompt = ai_prompt.build_prompt(ctx)
+        valid = {c["id"] for c in ctx["calls"]} | set(ai_prompt.TARGETS_EXTRA)
+        self._last_llm_meta = {"model": LLM_MODEL, "model_digest": self.llm_model_digest, "options": dict(LLM_OPTIONS),
+                               "prompt_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
+                               "prompt_code_sha256": self.prompt_code_sha256, "planner": "ai_only",
+                               "prompt": prompt}
+        body = {"model": LLM_MODEL, "prompt": prompt, "stream": False, "options": LLM_OPTIONS}
+        if LLM_KEEP_ALIVE:
+            body["keep_alive"] = LLM_KEEP_ALIVE
+        if LLM_JSON:
+            body["format"] = "json"
+        self._last_llm_meta["request"] = {k: v for k, v in body.items() if k != "prompt"}
+        req = urllib.request.Request(f"{LLM_URL}/api/generate", data=json.dumps(body).encode("utf-8"),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=LLM_TIMEOUT_S) as resp:
+            api_result = json.loads(resp.read().decode("utf-8"))
+        self._last_llm_meta.update({
+            "response_model": api_result.get("model"), "response": api_result.get("response"),
+            "prompt_eval_count": api_result.get("prompt_eval_count"), "eval_count": api_result.get("eval_count"),
+            "total_duration_s": (api_result.get("total_duration") or 0) / 1e9,
+            "load_duration_s": (api_result.get("load_duration") or 0) / 1e9,
+            "prompt_eval_duration_s": (api_result.get("prompt_eval_duration") or 0) / 1e9,
+            "eval_duration_s": (api_result.get("eval_duration") or 0) / 1e9})
+        target, reasoning, conf = ai_prompt.parse(api_result.get("response", ""), valid)
+        self.ai_target = target
+        self.log_event(f"AI chose target {target} ({conf}%): {reasoning[:120]}")
+        intent = {"HOME": Intent.RETURN_TO_BASE, "HOLD": Intent.HOLD_SAFE}.get(target, Intent.SEARCH_NEXT_PRIORITY)
+        return intent, reasoning, conf, "AI re-decides on arrival, a new call or after 30 s"
+
     def _query_llm_intent(self):
+        if AI_ONLY and self.planner is not None:
+            return self._query_ai_target()
         elapsed   = time.time() - self.last_key_time
         visited   = [s['name'] for s in MAP['sectors'] if s['id'] in self.visited_sectors]
         remaining = [s['name'] for s in MAP['sectors'] if s['id'] not in self.visited_sectors]
@@ -1611,6 +1711,13 @@ Think like an experienced pilot. Respond ONLY with valid JSON:
     # =========================================================
 
     def _generate_waypoint(self, intent: Intent):
+        if AI_ONLY and self.planner is not None and intent == Intent.SEARCH_NEXT_PRIORITY:
+            sct = next((x for x in MAP["sectors"] if x["name"] == getattr(self, "ai_target", None)), None)
+            if sct is not None:                       # fly the AI's chosen call (navigator handles zones)
+                self.loitering = False
+                self.assigned_sector = sct["id"]
+                return sct["pos"].copy(), sct["name"]
+            intent = Intent.HOLD_SAFE
         if self.planner is not None and intent == Intent.ABORT_AND_SAFE:
             intent = Intent.RETURN_TO_BASE              # Ben 25 Oct: agent never lands / ends the block
         def dist3d(pos):
@@ -1642,7 +1749,7 @@ Think like an experienced pilot. Respond ONLY with valid JSON:
         if self.planner is not None and intent == Intent.INSPECT_TARGET_REPORT:
             self.loitering = False
             here = (self.current_pos[1], self.current_pos[0])
-            open_s = [x for x in MAP['sectors'] if x['name'] not in self.reported_calls and x['name'] not in self.held_out]
+            open_s = [x for x in self._spawned_sectors() if x['name'] not in self.reported_calls and x['name'] not in self.held_out]
             if not open_s:
                 return self._generate_waypoint(Intent.RETURN_TO_BASE)
             nxt = min(open_s, key=lambda x: (self.planner.length(here, (x['pos'][1], x['pos'][0])), x['priority']))
@@ -2051,7 +2158,7 @@ Think like an experienced pilot. Respond ONLY with valid JSON:
                 elif int(elapsed_dwell) % 5 != 0:
                     self.dwell_logged = False
 
-                if (remaining <= 0 and self.planner is not None and self.current_wp_name == "BASE"
+                if (remaining <= 0 and self.planner is not None and self.current_wp_name == "BASE" and not AI_ONLY
                         and self.battery_pct <= self.batt.warn_pct and CALL_SET_ID != TRAINING_SET):
                     if not getattr(self, "_base_hold_logged", False):
                         self._base_hold_logged = True

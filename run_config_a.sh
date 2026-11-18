@@ -29,6 +29,9 @@ if [ $# -ge 2 ]; then
     echo ""
 fi
 
+# Ben 18 Nov: study.json is the central config; session.json is generated from it.
+[ -z "$UAV_SESSION" ] && python3 "$REPO_DIR/ros_ws/src/uav_control/uav_control/study_config.py" --sync
+
 # Gazebo world = the call set named in session.json (UAV_SESSION overrides the path).
 SESSION_FILE="${UAV_SESSION:-$REPO_DIR/session.json}"
 WORLD_SET=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['block'].get('call_set') or '')" "$SESSION_FILE")

@@ -1,0 +1,170 @@
+{
+  "_help": "Central study configuration (Ben 18 Nov). Every major setting lives here; the study-manager portal will read and edit this file. Each section replaces an older per-domain file (named in its _was). session.json is generated from 'session' at launch - edit this file, not session.json. Keys starting with _ are notes.",
+  "session": {
+    "_help": "Per-block session settings. tau_s = seconds of operator inaction before the agent takes over; null = control condition (agent never takes over, vehicle holds). Edit before each block. Never shown to the participant. call_set = a set in calls/sets (e.g. \"S1\"); null keeps the scenario.json sectors.",
+    "tau_levels_s": [
+      2,
+      4,
+      6,
+      12
+    ],
+    "episode_min_s": 0.5,
+    "block": {
+      "participant": null,
+      "sequence": null,
+      "block": null,
+      "condition": "test",
+      "call_set": "A",
+      "tau_s": 2.0
+    },
+    "_was": "session.json (tools/session_setup.py P08 2 writes this section)"
+  },
+  "displays": {
+    "_help": "Monitor per participant window: number in `xrandr --listmonitors` order (1 = first), an output name such as \"HDMI-1\", \"leftN\" = N-th monitor from the left, or \"leftmost\" / \"rightmost\". Check with: python3 tools/displays.py. Ben 18 Nov: portal = monitor 3, camera (projector view) = monitor 2 (was leftmost / rightmost).",
+    "portal": 3,
+    "camera": 2,
+    "_was": "displays.json"
+  },
+  "agent": {
+    "_help": "Agent routing and hold settings (agent_planner.py, F2/G3; Ben 24 Oct). Value of a call = rank weight x 0.5^(arrival time / half_life_s). Proposed values; confirm in Experiment Design. 24 Oct 16:50 (Ben): hold_for_report off - the agent hovers DWELL_TIME (20 s) over a call, then continues even if no report has been filed.",
+    "cruise_ms": 14.0,
+    "rank_weights": {
+      "1": 5.0,
+      "2": 4.0,
+      "3": 3.0,
+      "4": 2.0,
+      "5": 1.0
+    },
+    "half_life_s": 300.0,
+    "hold_est_s": 20.0,
+    "max_hold_s": 120.0,
+    "min_hold_s": 5.0,
+    "return_margin_pct": 3.0,
+    "arrive_radius_m": 25.0,
+    "hold_radius_m": 150.0,
+    "leg_climb_m": 35.0,
+    "climb_ms": 5.0,
+    "descent_ms": 4.0,
+    "hold_for_report": false,
+    "llm": {
+      "_note": "Main study (31 Oct). Chosen from tools/llm_bench.py; changing any value changes agent behaviour -> new build tag.",
+      "model": "llama3",
+      "timeout_s": 15.0,
+      "num_predict": 120,
+      "num_ctx": 4096,
+      "keep_alive": "60m",
+      "json_format": true,
+      "events_in_prompt": 8,
+      "reasoning_words": 25,
+      "warmup": true
+    },
+    "agent_flight": {
+      "_note": "Ben 7 Nov: N3 reach radius / look time at a call; N7 no takeover for grace_s after control goes live (per-block override: session block grace_s). 18 Nov: grace 10 -> 15 s (Ben).",
+      "reach_m": 15.0,
+      "look_s": 5.0,
+      "grace_s": 15.0
+    },
+    "ai_only": true,
+    "_ai_only_note": "Ben 18 Nov: false = route planner + LLM intent (tested 7 Nov); true = AI chooses every target (AI-only, untested). Switch here.",
+    "_was": "agent.json"
+  },
+  "battery": {
+    "_help": "Battery model settings (D2/D3). Values marked PROPOSED need confirmation in Experiment Design.",
+    "vehicle": {
+      "_source": "Zeng et al. 2019 Eq. 6, fitted 23 Oct to decisions log 3.4 (hover 433 W, min 385 W at ~8 m/s, 507 W at 15, 1025 W at 23); radius, mass, k, delta from decisions log 3.3 / Experiment Design chat",
+      "mass_kg": 3.77,
+      "rotors": 4,
+      "rotor_radius_m": 0.203,
+      "air_density": 1.225,
+      "induced_correction_k": 0.1,
+      "profile_drag_coeff": 0.012,
+      "tip_speed_ms": 160.0,
+      "rotor_solidity": 0.055,
+      "flat_plate_area_m2": 0.1
+    },
+    "battery": {
+      "usable_energy_wh": 76.2,
+      "_energy_note": "Ben 23 Oct: sized so the optimal agent mission on a ~4 km set (14 m/s + 45 s hover per call; 64.8 Wh) ends with ~15 % left. Full drain ~10.5 min hovering. Supersedes the 128.3 Wh proposal.",
+      "nominal_voltage_v": 22.2,
+      "_voltage_note": "Assumed 6S x 3.7 V. With voltage_model 'constant' it only affects the logged current, not the %.",
+      "voltage_model": "constant",
+      "drain_scale": 0.75,
+      "_drain_note": "Ben 18 Nov: drain-rate multiplier. 1.0 = model rate (full drain ~10.5 min hovering); 0.75 = 25 % slower (~14 min hovering). Lower = longer flights."
+    },
+    "gate": {
+      "warn_pct": 15.0,
+      "reserve_pct": 15.0,
+      "reserve_pct_per_100m": 0.6,
+      "reserve_slow_ms": 2.0,
+      "return_pct": 10.0,
+      "depleted_action": "land_in_place",
+      "_note": "Ben 24 Oct 17:32: low 15 % (warning; the agent always returns home when it is flying), critical 10 % (forced return home for everyone, block ends; the battery cannot fall below 1 % during that return so it always gets home), emergency 5 % (land in place). Below 15 % the battery drains 0.6 % per 100 m flown (10 % = about 1.7 km). BASELINE (training): warnings only, no forced return/landing, flight continues at 0 %. Earlier: 1 %/100 m, no forced return.",
+      "emergency_pct": 5.0
+    },
+    "wind_ned_ms": [
+      0.0,
+      0.0
+    ],
+    "log_hz": 2.0,
+    "_was": "battery.json"
+  },
+  "condition": {
+    "_help": "Vehicle Condition model (G1/G4). Starts at 100 %; 0 % = vehicle lost, block ends. Read by uav_control/hazards.py.",
+    "impact_base_pct": 5.0,
+    "impact_per_ms_pct": 2.0,
+    "impact_max_pct": 60.0,
+    "scrape_pct_per_s": 2.0,
+    "ground_impact_ms": 3.0,
+    "nofly_pct_per_s": 4.0,
+    "drone_radius_m": 0.5,
+    "agent_nofly_margin_m": 35.0,
+    "_was": "condition.json"
+  },
+  "camera": {
+    "_help": "camera_view.py image settings (Ben 7 Nov). spotlight=true: dark night world, lit pool where the drone light points; false: day view. contrast/saturation 1 = unchanged. 18 Nov: night_alpha 225 -> 165 (outside the light still readable, just darker).",
+    "contrast": 1.25,
+    "brightness": 8,
+    "saturation": 1.25,
+    "spotlight": true,
+    "night_alpha": 165,
+    "spot_radius": 0.42,
+    "spot_center": [
+      0.5,
+      0.58
+    ],
+    "spot_soft": 0.55,
+    "_was": "camera.json"
+  },
+  "controls": {
+    "_was": "constants in controller_input.py",
+    "_help": "Gamepad feel. stick_frame: body (relative to the nose, like commercial drones) or map (stick up = north).",
+    "max_speed_ms": 14.0,
+    "expo": 0.75,
+    "accel_xy": 3.5,
+    "brake_xy": 4.5,
+    "accel_z": 6.0,
+    "alt_rate_ms": 3.0,
+    "max_yaw_rate_dps": 45.0,
+    "leash_xy_m": 3.0,
+    "leash_z_m": 3.0,
+    "deadzone": 0.18,
+    "cross_ratio": 0.35,
+    "stick_frame": "body"
+  },
+  "tasks": {
+    "_was": "constants in tools/make_tasks.py",
+    "_help": "Secondary tasks: first request start_s after START, then every spacing_s; each expires after expire_s. Re-run tools/make_tasks.py after changing.",
+    "start_s": 90,
+    "spacing_s": 30,
+    "expire_s": 60
+  },
+  "spawns": {
+    "_was": "tools/make_spawns.py",
+    "_help": "Call arrivals: n_start calls at the start of every set, the rest at random times inside window_s (seconds after start). Re-run tools/make_spawns.py, then tools/make_tasks.py.",
+    "n_start": 3,
+    "window_s": [
+      120,
+      300
+    ]
+  }
+}

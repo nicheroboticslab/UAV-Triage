@@ -195,8 +195,30 @@ class Portal:
                         self._open_logs()
                         print(f"[portal] run {self.run_id}: logging reports and tasks")
                 self._schedule()
+                self._dispatch()
                 self._publish()
             time.sleep(0.25)
+
+    def _spawned(self):
+        """Calls dispatched so far (pilot state 'spawned_calls'; all calls if the pilot does not say)."""
+        sc = self.state.get("spawned_calls")
+        return set(sc) if isinstance(sc, list) else {c["id"] for c in self.cfg["calls"]}
+
+    def _dispatch(self):
+        """Ben 9 Nov: calls arrive during the block. New call -> tone + log line."""
+        if not self.t0:
+            return
+        now = self._spawned()
+        seen = getattr(self, "_seen_calls", None)
+        if seen is None:
+            self._seen_calls = now
+            return
+        for cid in sorted(now - seen):
+            player = play_task_tone()
+            if self.f_rep is not None:
+                self._w(self.f_rep, {"type": "call_dispatched", "call": cid, "tone": player,
+                                     "snapshot": self.snapshot()})
+        self._seen_calls = seen | now
 
     def ended(self):
         return bool(self.state.get("block_ended")) or self.state.get("egle_state") == "LANDED"
@@ -251,7 +273,10 @@ class Portal:
             pos = s.get("position") or [0.0, 0.0, 0.0]
             calls = []
             nearest = None
+            spawned = self._spawned()
             for c in self.cfg["calls"]:
+                if c["id"] not in spawned:
+                    continue                                # not dispatched yet (Ben 9 Nov)
                 d = math.hypot(c["n"] - pos[0], c["e"] - pos[1])
                 calls.append({"id": c["id"], "text": c["text"], "dist_m": round(d),
                               "reported": c["id"] in self.reports, "revisions": self.revisions.get(c["id"], 0)})

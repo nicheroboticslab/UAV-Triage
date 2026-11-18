@@ -31,14 +31,20 @@ def show(pid, seq, rows):
 
 def write(block):
     cfg = json.load(open(SESSION)) if os.path.exists(SESSION) else {
-        "tau_levels_s": [1, 2, 5, 12], "episode_min_s": 0.5}
-    cfg["tau_levels_s"], cfg["episode_min_s"] = [1, 2, 5, 12], 0.5      # Ben 7 Nov
+        "tau_levels_s": [2, 4, 6, 12], "episode_min_s": 0.5}
+    cfg["tau_levels_s"], cfg["episode_min_s"] = [2, 4, 6, 12], 0.5      # Ben 9 Nov
     if not os.path.exists(os.path.join(SETS, f"{block['call_set']}.json")):
         sys.exit(f"Call set {block['call_set']} not found in calls/sets")
     cfg["block"] = block
-    with open(SESSION, "w") as f:
-        json.dump(cfg, f, indent=2)
-        f.write("\n")
+    try:                                     # Ben 18 Nov: study.json is the source; session.json generated
+        sys.path.insert(0, os.path.join(REPO, "ros_ws", "src", "uav_control", "uav_control"))
+        import study_config
+        study_config.set_session({k: v for k, v in cfg.items() if k != "_generated"})
+    except Exception as e:
+        print(f"WARNING: could not update study.json ({e}); writing session.json only")
+        with open(SESSION, "w") as f:
+            json.dump(cfg, f, indent=2)
+            f.write("\n")
     print(f"Wrote {SESSION}:")
     print("  " + json.dumps(block))
 

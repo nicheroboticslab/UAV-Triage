@@ -36,7 +36,7 @@
  "tasks": [
   {
    "id": "T01",
-   "t_s": 30,
+   "t_s": 90,
    "expire_s": 60,
    "kind": "ACK",
    "call": null,
@@ -54,7 +54,7 @@
   },
   {
    "id": "T02",
-   "t_s": 60,
+   "t_s": 120,
    "expire_s": 60,
    "kind": "STATUS",
    "call": null,
@@ -79,7 +79,7 @@
   },
   {
    "id": "T03",
-   "t_s": 90,
+   "t_s": 150,
    "expire_s": 60,
    "kind": "NEAREST",
    "call": null,
@@ -91,17 +91,15 @@
      "type": "choice",
      "options": [
       "C1",
-      "C2",
       "C3",
-      "C4",
-      "C5"
+      "C4"
      ]
     }
    ]
   },
   {
    "id": "T04",
-   "t_s": 120,
+   "t_s": 180,
    "expire_s": 60,
    "kind": "NOFLY_LINE",
    "call": "C3",
@@ -120,7 +118,7 @@
   },
   {
    "id": "T05",
-   "t_s": 150,
+   "t_s": 210,
    "expire_s": 60,
    "kind": "HOME_BEARING",
    "call": null,
@@ -145,7 +143,7 @@
   },
   {
    "id": "T06",
-   "t_s": 180,
+   "t_s": 240,
    "expire_s": 60,
    "kind": "DISTANCE",
    "call": "C5",
@@ -166,7 +164,7 @@
   },
   {
    "id": "T07",
-   "t_s": 210,
+   "t_s": 270,
    "expire_s": 60,
    "kind": "BOAT",
    "call": null,
@@ -189,7 +187,7 @@
   },
   {
    "id": "T08",
-   "t_s": 240,
+   "t_s": 300,
    "expire_s": 60,
    "kind": "ACK",
    "call": "C3",
@@ -207,7 +205,7 @@
   },
   {
    "id": "T09",
-   "t_s": 270,
+   "t_s": 330,
    "expire_s": 60,
    "kind": "NEAREST",
    "call": null,
@@ -229,7 +227,7 @@
   },
   {
    "id": "T10",
-   "t_s": 300,
+   "t_s": 360,
    "expire_s": 60,
    "kind": "STATUS",
    "call": null,
@@ -254,7 +252,7 @@
   },
   {
    "id": "T11",
-   "t_s": 330,
+   "t_s": 390,
    "expire_s": 60,
    "kind": "NOFLY_LINE",
    "call": "C1",
@@ -273,7 +271,7 @@
   },
   {
    "id": "T12",
-   "t_s": 360,
+   "t_s": 420,
    "expire_s": 60,
    "kind": "HOME_BEARING",
    "call": null,
@@ -298,7 +296,7 @@
   },
   {
    "id": "T13",
-   "t_s": 390,
+   "t_s": 450,
    "expire_s": 60,
    "kind": "DISTANCE",
    "call": "C2",
@@ -319,7 +317,7 @@
   },
   {
    "id": "T14",
-   "t_s": 420,
+   "t_s": 480,
    "expire_s": 60,
    "kind": "BOAT",
    "call": null,
@@ -342,7 +340,7 @@
   },
   {
    "id": "T15",
-   "t_s": 450,
+   "t_s": 510,
    "expire_s": 60,
    "kind": "ACK",
    "call": "C5",
@@ -360,7 +358,7 @@
   },
   {
    "id": "T16",
-   "t_s": 480,
+   "t_s": 540,
    "expire_s": 60,
    "kind": "STATUS",
    "call": null,
@@ -385,7 +383,7 @@
   },
   {
    "id": "T17",
-   "t_s": 510,
+   "t_s": 570,
    "expire_s": 60,
    "kind": "NEAREST",
    "call": null,
@@ -407,7 +405,7 @@
   },
   {
    "id": "T18",
-   "t_s": 540,
+   "t_s": 600,
    "expire_s": 60,
    "kind": "HOME_BEARING",
    "call": null,
@@ -432,7 +430,7 @@
   },
   {
    "id": "T19",
-   "t_s": 570,
+   "t_s": 630,
    "expire_s": 60,
    "kind": "ACK",
    "call": "C2",
@@ -450,7 +448,7 @@
   },
   {
    "id": "T20",
-   "t_s": 600,
+   "t_s": 660,
    "expire_s": 60,
    "kind": "STATUS",
    "call": null,
