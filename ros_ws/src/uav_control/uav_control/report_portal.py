@@ -120,7 +120,9 @@ def load_config():
         return cfg
     cs, calls = call_sets.resolve(set_id, sc["home"], float(sc.get("cruise_alt_m", 10.0)))
     text = {c["call_id"]: c.get("details", "") for c in cs["calls"]}
+    recv = {c["call_id"]: float(c.get("received_s", c.get("spawn_s", 0)) or 0) for c in cs["calls"]}
     cfg["calls"] = [{"id": c["call_id"], "text": text.get(c["call_id"], ""), "location": c["location"],
+                     "received_s": recv.get(c["call_id"], 0.0),
                      "n": c["pos"][0], "e": c["pos"][1]} for c in sorted(calls, key=lambda c: c["call_id"])]
     try:
         cfg["tasks"] = json.load(open(os.path.join(REPO, "calls", "tasks", f"{set_id}.json")))["tasks"]
@@ -278,7 +280,9 @@ class Portal:
                 if c["id"] not in spawned:
                     continue                                # not dispatched yet (Ben 9 Nov)
                 d = math.hypot(c["n"] - pos[0], c["e"] - pos[1])
+                age = (time.time() - self.t0 - c.get("received_s", 0.0)) if self.t0 else None
                 calls.append({"id": c["id"], "text": c["text"], "dist_m": round(d),
+                              "age_min": None if age is None else max(0, int(age // 60)),
                               "reported": c["id"] in self.reports, "revisions": self.revisions.get(c["id"], 0)})
                 if d <= REPORT_RADIUS_M and (nearest is None or d < nearest[1]):
                     nearest = (c["id"], d)

@@ -38,7 +38,8 @@ def build_prompt(ctx):
             "flown over, not reported yet" if c["visited"] else "not visited")
         r, brg = polar(c["e"], c["n"])
         lines.append(
-            f'- {c["id"]}{" (NEW - just dispatched)" if c.get("new") else ""}: "{c["text"]}"\n'
+            f'- {c["id"]}{" (NEW - just dispatched)" if c.get("new") else ""}: "{c["text"]}" '
+            f'(911 call received {max(0, c.get("age_s", 0)) / 60:.0f} min ago)\n'
             f'    {r:.0f} m from home at bearing {brg:03.0f} deg; {c["path_m"]:.0f} m from the drone along the safe path; '
             f'flying there costs about {c["leg_pct"]:.1f}% battery, then home from there about '
             f'{c["home_after_pct"]:.1f}% more; status: {status}')

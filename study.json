@@ -15,9 +15,8 @@
       "block": null,
       "condition": "test",
       "call_set": "A",
-      "tau_s": 2.0
-    },
-    "_was": "session.json (tools/session_setup.py P08 2 writes this section)"
+      "tau_s": 4.0
+    }
   },
   "displays": {
     "_help": "Monitor per participant window: number in `xrandr --listmonitors` order (1 = first), an output name such as \"HDMI-1\", \"leftN\" = N-th monitor from the left, or \"leftmost\" / \"rightmost\". Check with: python3 tools/displays.py. Ben 18 Nov: portal = monitor 3, camera (projector view) = monitor 2 (was leftmost / rightmost).",
@@ -160,11 +159,15 @@
   },
   "spawns": {
     "_was": "tools/make_spawns.py",
-    "_help": "Call arrivals: n_start calls at the start of every set, the rest at random times inside window_s (seconds after start). Re-run tools/make_spawns.py, then tools/make_tasks.py.",
+    "_help": "Call arrivals: n_start calls are already open at the start (911 calls received received_before_s seconds before it); the rest arrive at random times inside window_s (seconds after the start). Labels are chronological: C1-C3 open (oldest first), C4-C5 late. Re-run tools/make_spawns.py, then tools/make_world.py <SET> and tools/make_tasks.py.",
     "n_start": 3,
     "window_s": [
       120,
       300
+    ],
+    "received_before_s": [
+      120,
+      600
     ]
   }
 }

@@ -104,11 +104,14 @@ if CALL_SET_ID:
     MAP["sectors"] = call_sets.as_sectors(_calls)
     # Ben 9 Nov: calls are dispatched over time (spawn_s = seconds after the flight starts)
     _SPAWN = {c["call_id"]: float(c.get("spawn_s", 0) or 0) for c in _cs["calls"]}
+    # Ben 18 Nov: when each 911 call came in (s after the flight start; negative = before it)
+    CALL_RECEIVED = {c["call_id"]: float(c.get("received_s", c.get("spawn_s", 0)) or 0) for c in _cs["calls"]}
     for _s in MAP["sectors"]:
         _s["spawn_s"] = _SPAWN.get(_s["name"], 0.0)
     CALL_TEXT = {c["call_id"]: c.get("details", "") for c in _cs["calls"]}
 else:
     CALL_TEXT = {}
+    CALL_RECEIVED = {}
 PORTAL_STATE_FILE = "/tmp/uav_portal_state.json"
 # Rooftop home (Ben, 24 Oct): PX4's local frame starts on the pad, home.roof_m above
 # the ground. scenario.json altitudes (cruise at a call, transit) are above the
@@ -1518,6 +1521,7 @@ Consider: Is it safe to resume? Is the drift acceptable? Is this a pattern?
             leg = ai_prompt.leg_pct(en, self.battery_pct, d)
             calls.append({"id": sct["name"], "text": CALL_TEXT.get(sct["name"], ""),
                           "spawn_s": sct.get("spawn_s", 0.0),
+                          "age_s": time.time() - self.flight_start_time - CALL_RECEIVED.get(sct["name"], 0.0),
                           "e": ce, "n": cn, "path_m": d, "leg_pct": leg,
                           "home_after_pct": ai_prompt.leg_pct(en, self.battery_pct - leg,
                                                               self.planner.length((ce, cn), (0.0, 0.0))),
@@ -2133,7 +2137,8 @@ Think like an experienced pilot. Respond ONLY with valid JSON:
                             dwell_completed     = False,
                         )
 
-                elif not self.llm_running and (now - self.last_llm_time) > INTENT_REQUERY_INTERVAL:
+                elif (not AI_ONLY and not self.llm_running            # Ben 18 Nov: AI-only decides on events only
+                      and (now - self.last_llm_time) > INTENT_REQUERY_INTERVAL):  # (arrival, new call, takeover), no 30 s flip-flop
                     self.log_event(f"LLM re-query (30s). Still heading to {self.current_wp_name}.")
                     if self.current_record_id:
                         self.dataset.update_outcome(

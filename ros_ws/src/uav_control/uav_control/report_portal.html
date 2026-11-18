@@ -134,7 +134,9 @@ function renderCalls() {
   box.innerHTML = "";
   for (const c of V.calls) {
     const d = el("div", "call" + (c.id === activeCall() ? " active" : ""));
-    d.innerHTML = `<div class="top"><span class="id">${esc(c.id)}</span></div>
+    const age = (c.age_min === null || c.age_min === undefined) ? "" :
+      `<span class="age" style="float:right;opacity:.8">Received ${c.age_min} min ago</span>`;
+    d.innerHTML = `<div class="top"><span class="id">${esc(c.id)}</span>${age}</div>
       <div class="txt">${esc(c.text)}</div>
       <div class="rep ${c.reported ? "done" : ""}">${c.reported ? "Report sent" + (c.revisions > 1 ? ` (${c.revisions}×)` : "") : "Not reported"}</div>`;
     box.appendChild(d);
@@ -297,7 +299,7 @@ function tick() {
     }
     ov.style.display = "none";
     renderStatus(v.status);
-    const key = JSON.stringify(v.calls.map(c => [c.reported, c.revisions])) + activeCall();
+    const key = JSON.stringify(v.calls.map(c => [c.id, c.reported, c.revisions, c.age_min])) + activeCall();
     if (key !== lastCallsKey) { renderCalls(); lastCallsKey = key; }
     if (!form.dirty && v.active_call !== lastActive) { form.vals = {}; renderForm(); }
     if (lastPhase !== "flying") renderForm();
