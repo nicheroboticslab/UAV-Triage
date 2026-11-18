@@ -67,19 +67,27 @@ POLL_HZ = 20
 LOG_HZ = 10
 DEADZONE = 0.18       # sticks: |v| below this = 0; rescaled to start at 0 at the edge (left stick rests at +0.14 on Ben's pad)
 TRIGGER_DEADZONE = 0.05
-EXPO = 0.6            # 0 = linear, 1 = cubic; RC-style blend out = (1-e)*x + e*x^3
+EXPO = 0.75           # 0 = linear, 1 = cubic; RC-style blend out = (1-e)*x + e*x^3
 
 # Vehicle (D1: M30T caps = PX4 MPC_* params)
-MAX_SPEED = 23.0      # m/s horizontal at full stick (MPC_XY_VEL_MAX)
+MAX_SPEED = 14.0      # m/s horizontal at full stick (Ben 18 Nov: was 23, too sensitive; = agent cruise)
 ALT_RATE = 3.0        # m/s climb (RB) / descent (LB)
-ACCEL_XY = 5.0        # m/s^2 speeding up
-BRAKE_XY = 8.0        # m/s^2 slowing down (stick released or reduced)
+ACCEL_XY = 3.5        # m/s^2 speeding up (Ben 18 Nov: was 5.0, smoother)
+BRAKE_XY = 4.5        # m/s^2 slowing down (Ben 18 Nov: was 8.0; hard stops caused recoil)
 ACCEL_Z = 6.0         # m/s^2 vertical ramp (0 -> 3 m/s in 0.5 s)
 MAX_YAW_RATE = 45.0   # deg/s at full stick (Ben 7 Nov: was 60; PX4 heading lagged the command, so
                       # velocity rotated by the commanded heading came out sideways)
 CROSS_RATIO = 0.35    # minor stick axis ignored below this fraction of the major one
-LEASH_XY = 8.0        # max metres the target may lead the drone horizontally
+LEASH_XY = 3.0        # max metres the target may lead the drone horizontally (Ben 18 Nov: was 8.0)
 LEASH_Z = 3.0
+# Ben 18 Nov: "body" = left stick moves the drone relative to its nose (commercial drones);
+# "map" = left stick up always moves north on the map, regardless of heading.
+STICK_FRAME = "body"
+try:
+    _cfg = json.load(open(os.path.join(os.path.expanduser(os.environ.get("UAV_REPO", "~/UAV-Triage")), "controls.json")))
+    STICK_FRAME = str(_cfg.get("stick_frame", STICK_FRAME)).lower()
+except Exception:
+    pass
 MIN_ALT_M = 1.0       # never command below 1 m
 IDLE_RESET_S = 0.5    # stopped and centred this long = next input starts a new burst
 
@@ -186,7 +194,12 @@ class ControllerInput:
     # ---------- flight ----------
     def _fly(self, fwd, right, up, turn, dt):
         n = self.node
+        if not self._in_manual() and not (fwd or right or up):
+            # Ben 18 Nov: only the LEFT stick and the altitude bumpers (LB/RB) take control
+            # back from the agent; triggers, the camera stick and buttons do not.
+            fwd = right = up = turn = 0.0
         active = bool(fwd or right or up or turn)
+        n.manual_stick_active = bool(fwd or right)     # pilot: velocity mode while the stick is held
         now = time.time()
 
         if active and not self._burst:
@@ -221,6 +234,8 @@ class ControllerInput:
 
         # Desired body velocity -> world (PX4 yaw: 0 = north, + = clockwise)
         c, s = math.cos(n.manual_yaw), math.sin(n.manual_yaw)
+        if STICK_FRAME == "map":                    # stick up = north on the map, whatever the heading
+            c, s = 1.0, 0.0
         vf, vr = fwd * MAX_SPEED, right * MAX_SPEED
         want = [c * vf - s * vr, s * vf + c * vr]
         wn = math.hypot(*want)
@@ -234,6 +249,13 @@ class ControllerInput:
         t[0] += self._v[0] * dt
         t[1] += self._v[1] * dt
         t[2] -= self._vz * dt                       # NED: up = negative
+        if not (fwd or right):
+            # Ben 18 Nov (recoil): stick centred -> aim at where the drone will stop at the
+            # braking rate, instead of a point up to LEASH_XY ahead that PX4 overshoots and
+            # pulls back from.
+            sp = math.hypot(*self._v)
+            k = sp / (2.0 * BRAKE_XY)
+            t[0], t[1] = cur[0] + self._v[0] * k, cur[1] + self._v[1] * k
         dx, dy = t[0] - cur[0], t[1] - cur[1]
         d = math.hypot(dx, dy)
         if d > LEASH_XY:
@@ -284,10 +306,8 @@ class ControllerInput:
             # agent battery return / landing (never forced on the operator).
             reclaim = getattr(self.node, "can_reclaim", lambda: False)()
             if reclaim:
-                moved = any(shape(self._axis(j, a)) for a in (AX_LEFT_X, AX_LEFT_Y, AX_RIGHT_X, AX_RIGHT_Y))
-                trig = self._trigger(j, AX_RT) > 0.1 or self._trigger(j, AX_LT) > 0.1
-                btn = any(b for i, b in enumerate(buttons) if i != BTN_BACK)
-                reclaim = moved or trig or btn
+                reclaim = (any(shape(self._axis(j, a)) for a in (AX_LEFT_X, AX_LEFT_Y))
+                           or any(i < len(buttons) and buttons[i] for i in (BTN_RB, BTN_LB)))   # left stick or LB/RB
             if not reclaim:
                 return buttons                     # block over: ignore all other input
             self.node.operator_reclaim()
@@ -317,6 +337,7 @@ class ControllerInput:
         # Ben 7 Nov (N1b): left stick left/right = roll (sideways), triggers = yaw
         right = shape(self._axis(j, AX_LEFT_X))
         turn = self._trigger(j, AX_RT) - self._trigger(j, AX_LT)
+        turn = (1.0 - EXPO) * turn + EXPO * turn ** 3      # Ben 18 Nov: same expo as the sticks
         # Ben 7 Nov (N1): forward and sideways share one thumbstick; small unintended
         # sideways deflection while pushing forward made the drone drift/roll. Drop the
         # minor axis while it is under CROSS_RATIO of the major one.
@@ -335,7 +356,9 @@ class ControllerInput:
         other_press = any(pressed(i) for i in range(len(buttons)) if i not in NO_INPUT_RESET)
         # (If the agent is flying, the pilot's loop sees the fresh input time and
         # hands control back, the same path the old button handling used.)
-        if (cam_pitch or cam_yaw or other_press) and hasattr(self.node, "last_key_time"):
+        # Ben 18 Nov: the camera stick no longer counts as operator input, and buttons only
+        # while the operator is flying (they never take control back from the agent).
+        if other_press and self._in_manual() and hasattr(self.node, "last_key_time"):
             self.node.last_key_time = now
 
         self._last = {"lx": round(self._axis(j, AX_LEFT_X), 3), "ly": round(self._axis(j, AX_LEFT_Y), 3),

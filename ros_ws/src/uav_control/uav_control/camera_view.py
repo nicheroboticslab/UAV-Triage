@@ -419,15 +419,13 @@ def draw_status(screen, state, font):
         else:
             parts.append((f"Condition {c:.0f} %", (255, 90, 80) if c <= 25 else ((255, 200, 60) if c <= 60 else (230, 230, 230))))
     if parts:
+        # Ben 18 Nov: battery and condition at the top right (the timer is gone), so the
+        # status message on the left is never covered.
         rend = [font.render(tx, True, col) for tx, col in parts]
         gap = font.get_height() * 2
-        x = sw // 2 - (sum(r.get_width() for r in rend) + gap * (len(rend) - 1)) // 2
+        x = sw - 16 - (sum(r.get_width() for r in rend) + gap * (len(rend) - 1))
         for r in rend:
             screen.blit(r, (x, 8)); x += r.get_width() + gap
-    ft = state.get("flight_time")
-    if ft:
-        t = font.render(ft, True, (230, 230, 230))
-        screen.blit(t, (sw - t.get_width() - 16, 8))
 
 
 # ---------------------------------------------------------------- block end

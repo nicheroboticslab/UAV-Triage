@@ -615,7 +615,7 @@ class UAVAutonomousNode(Node):
 
     def _battery_tick(self):
         """Advance the battery model one control step (fixed dt -> deterministic)."""
-        flying = self.counter >= 120 and not self.block_landed   # from ARM command until landed
+        flying = self.counter >= (getattr(self, "_arm_at", None) or 10**9) and not self.block_landed   # from ARM command until landed
         events = self.batt.step(self.vel, self.timer_period, flying)
         last   = self.batt.last
         self.battery_volt = last["voltage_v"]
@@ -821,7 +821,7 @@ class UAVAutonomousNode(Node):
         """G1/G4: update Condition from contacts and no-fly zones (fixed dt, like the battery)."""
         if self.cond is None or not self.cond.ok or not self.pos_initialized:
             return
-        flying = self.counter >= 120 and not self.block_landed
+        flying = self.counter >= (getattr(self, "_arm_at", None) or 10**9) and not self.block_landed
         e, n, u = self.current_pos[1], self.current_pos[0], -self.current_pos[2] + HOME_ROOF_M   # height above ground
         vel = (self.vel[1], self.vel[0], -self.vel[2])
         events = self.cond.step(e, n, u, vel, self.timer_period, flying)
@@ -974,9 +974,9 @@ class UAVAutonomousNode(Node):
             return "RETURNING"
         if self.drone_state != DroneState.MANUAL:
             return "AUTONOMOUS"
-        if (TAU_S is None and getattr(self, "control_live_time", None) is not None
-                and (time.time() - self.last_key_time) >= SESSION["episode_min_s"]):
-            return "HOLD"
+        # Ben 18 Nov: while the operator has control the status always reads "You are
+        # flying" (no HOLD label when idle in the control block); an agent hold shows as
+        # "Agent is flying - Hold position".
         return "MANUAL"
 
     def _write_dashboard_state(self):
@@ -1194,7 +1194,7 @@ Consider: Is it safe to resume? Is the drift acceptable? Is this a pattern?
         take-off."""
         if getattr(self, "control_live_time", None) is not None:
             return True
-        if self.counter >= 120 and self.pos_initialized and -self.current_pos[2] >= CONTROL_LIVE_ALT_M:
+        if self.counter >= (getattr(self, "_arm_at", None) or 10**9) and self.pos_initialized and -self.current_pos[2] >= CONTROL_LIVE_ALT_M:
             self.control_live_time = time.time()
             self.last_key_time     = self.control_live_time
             self.log_event(f"Control live (airborne {-self.current_pos[2]:.1f} m). Inaction timer started.")
@@ -1750,11 +1750,19 @@ Think like an experienced pilot. Respond ONLY with valid JSON:
             self._carrot = None
             self._via_goal = None                 # re-plan detours from wherever control is handed back
             mv = getattr(self, "manual_vel", None)
+            if mv is not None and getattr(self, "manual_stick_active", False):
+                # Ben 18 Nov: stick held -> PX4 tracks the stick velocity directly (x/y position
+                # left free, NaN), like a commercial drone's position mode; altitude stays held.
+                return [float("nan"), float("nan"), tgt[2]], [float(v) for v in mv]
             return tgt, ([float(v) for v in mv] if mv is not None else [0.0, 0.0, 0.0])
         dt = self.timer_period
         if getattr(self, "_carrot", None) is None:
             self._carrot   = [float(self.current_pos[0]), float(self.current_pos[1])]
             self._carrot_v = 0.0
+            # Ben 18 Nov: the agent keeps its altitude (at least the viewing altitude) and
+            # hovers over each target; it never descends into position.
+            self._agent_z = min(float(self.current_pos[2]), -MAP["transit_alt_m"])
+        tgt[2] = getattr(self, "_agent_z", tgt[2])
         # G3 (simple): detour via-points around no-fly zones, recomputed when the goal changes
         goal_key = (round(tgt[0], 1), round(tgt[1], 1))
         if getattr(self, "_via_goal", None) != goal_key:
@@ -2081,10 +2089,15 @@ Think like an experienced pilot. Respond ONLY with valid JSON:
         self.traj_pub.publish(sp)
 
         # ---- Arm sequence ----
-        if self.counter == 100:
+        # Ben 18 Nov: ~9 s from start to control was too long. Offboard once setpoints have
+        # streamed for 1 s and the position is known (was a fixed 5 s), ARM 0.5 s later (was 6 s).
+        if getattr(self, "_offb_at", None) is None and self.counter >= 20 and self.pos_initialized:
+            self._offb_at = self.counter
             self.send_cmd(176, 1.0, 6.0)   # enable offboard
             self.log_event("Offboard mode command sent.")
-        if self.counter == 120:
+        if getattr(self, "_arm_at", None) is None and getattr(self, "_offb_at", None) is not None \
+                and self.counter >= self._offb_at + 10:
+            self._arm_at = self.counter
             self.send_cmd(400, 1.0)         # ARM
             self.log_event("ARM command sent.")
 
