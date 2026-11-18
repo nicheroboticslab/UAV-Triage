@@ -22,10 +22,9 @@ OFFERED = {
     2: ("CONTINUE_ASSIGNED_TASK", "Continue to the call you are heading to."),
     3: ("SEARCH_NEXT_PRIORITY", "Go to the next call of the route plan below."),
     4: ("INSPECT_TARGET_REPORT", "Go to the nearest open call."),
-    6: ("RETURN_TO_BASE", "Return to home base and land."),
-    7: ("ABORT_AND_SAFE", "Land now where you are (only if home cannot be reached)."),
+    6: ("RETURN_TO_BASE", "Return to home base and hover over the pad."),
 }
-NOT_OFFERED = {5: 1}
+NOT_OFFERED = {5: 1, 7: 6}       # main study: the agent never lands (Ben 25 Oct)
 
 
 def bearing(de, dn):
@@ -58,10 +57,12 @@ def build_prompt(ctx):
             if ctx.get("holding_for") else "")
     menu = "\n".join(f"{k} - {v[0]}: {v[1]}" for k, v in OFFERED.items())
     d_home = math.hypot(e, n)
+    rw = int(ctx.get("reasoning_words") or 0)
+    reason = f"one sentence, at most {rw} words" if rw else "one short paragraph"
     return f"""You are the autonomous agent flying a drone for a flood emergency response.
 The operator has not given any input for {ctx['idle_s']:.0f} s, so you are flying.
 Your job: bring the drone to the 911 call locations so the operator can see each scene and
-file a report. Stay over a call until its report is filed, then go on. Life safety first.
+file a report. Hover briefly over each call so the operator can see it, then go on. Life safety first.
 
 === VEHICLE ===
 Home base       : {d_home:.0f} m {bearing(-e, -n)}
@@ -88,9 +89,8 @@ Dispatch rank 1 is the call the dispatcher judged most urgent; the scene may dif
 
 RULES:
 - Normally follow the route plan (3). Use 2 to keep going to the call you are heading to.
-- Do not leave a call that is not yet reported unless the battery requires it.
+- Do not go back to a call the operator has already reported.
 - Return home (6) when the battery is close to what the flight home needs.
-- Land now (7) only if home cannot be reached.
 
 Respond ONLY with valid JSON:
-{{"intent":<1, 2, 3, 4, 6 or 7>,"reasoning":"<one short paragraph>","confidence":<0-100>,"next_checkpoint":"<when to reconsider>"}}"""
+{{"intent":<1, 2, 3, 4 or 6>,"reasoning":"<{reason}>","confidence":<0-100>,"next_checkpoint":"<when to reconsider>"}}"""

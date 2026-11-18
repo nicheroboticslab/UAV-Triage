@@ -18,5 +18,23 @@
   "leg_climb_m": 35.0,
   "climb_ms": 5.0,
   "descent_ms": 4.0,
-  "hold_for_report": false
+  "hold_for_report": false,
+  "llm": {
+    "_note": "Main study (31 Oct). Chosen from tools/llm_bench.py; changing any value changes agent behaviour -> new build tag.",
+    "model": "llama3",
+    "timeout_s": 15.0,
+    "num_predict": 120,
+    "num_ctx": 4096,
+    "keep_alive": "60m",
+    "json_format": true,
+    "events_in_prompt": 8,
+    "reasoning_words": 25,
+    "warmup": true
+  },
+  "agent_flight": {
+    "_note": "Ben 7 Nov: N3 reach radius / look time at a call; N7 no takeover for grace_s after control goes live (per-block override: session block grace_s). 18 Nov: grace 10 -> 15 s (Ben).",
+    "reach_m": 15.0,
+    "look_s": 5.0,
+    "grace_s": 15.0
+  }
 }

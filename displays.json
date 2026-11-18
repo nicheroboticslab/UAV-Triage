@@ -1,5 +1,5 @@
 {
-  "_help": "Monitor per participant window: number in `xrandr --listmonitors` order (1 = first), an output name such as \"HDMI-1\", or \"leftN\" = N-th monitor from the left. Check with: python3 tools/displays.py Also \"leftmost\" / \"rightmost\" (Ben 24 Oct: portal = far left, camera = far right in Displays settings).",
-  "portal": "leftmost",
-  "camera": "rightmost"
+  "_help": "Monitor per participant window: number in `xrandr --listmonitors` order (1 = first), an output name such as \"HDMI-1\", \"leftN\" = N-th monitor from the left, or \"leftmost\" / \"rightmost\". Check with: python3 tools/displays.py. Ben 18 Nov: portal = monitor 3, camera (projector view) = monitor 2 (was leftmost / rightmost).",
+  "portal": 3,
+  "camera": 2
 }

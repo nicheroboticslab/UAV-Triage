@@ -121,6 +121,14 @@ BATTERY_CRIT_THRESH          = 15.0
 EKF_CONF_MIN                 = 0.4
 WAYPOINT_REACH_DIST          = 3.0
 DWELL_TIME                   = 20.0
+# Ben 7 Nov (N3/N7): agent reach radius, look time and launch grace from agent.json "agent_flight"
+try:
+    _AF = load_agent_config().get("agent_flight") or {}
+except Exception:
+    _AF = {}
+WAYPOINT_REACH_DIST = float(_AF.get("reach_m", WAYPOINT_REACH_DIST))
+DWELL_TIME          = float(_AF.get("look_s", DWELL_TIME))
+TAKEOVER_GRACE_S    = float(_AF.get("grace_s", 0.0))
 INTENT_REQUERY_INTERVAL      = 30.0
 EVENT_LOG_MAX_ENTRIES        = 30
 CONFIDENCE_HIGH              = 70
@@ -188,8 +196,24 @@ CONTROL_DT_S                 = 0.05   # control loop period (20 Hz)
 # LLM request settings (F1). Fixed for the study; change only with a new
 # software version, since they affect agent behaviour.
 LLM_URL     = "http://localhost:11434"
-LLM_MODEL   = "llama3"
-LLM_OPTIONS = {"temperature": 0.0, "seed": 42}
+# Main study (31 Oct): model and request settings come from agent.json "llm"; without
+# that block the pilot settings apply (llama3, 60 s timeout, whole event log).
+_LLM_CFG = {"model": "llama3", "timeout_s": 60.0, "num_predict": 0, "num_ctx": 0, "keep_alive": None,
+            "json_format": False, "events_in_prompt": 0, "reasoning_words": 0, "warmup": False}
+try:
+    _LLM_CFG.update(load_agent_config().get("llm") or {})
+except Exception:
+    pass
+LLM_MODEL     = str(_LLM_CFG["model"])
+LLM_TIMEOUT_S = float(_LLM_CFG["timeout_s"])
+LLM_OPTIONS   = {"temperature": 0.0, "seed": 42}
+for _k in ("num_predict", "num_ctx"):
+    if int(_LLM_CFG.get(_k) or 0) > 0:
+        LLM_OPTIONS[_k] = int(_LLM_CFG[_k])
+LLM_KEEP_ALIVE = _LLM_CFG.get("keep_alive")
+LLM_JSON       = bool(_LLM_CFG.get("json_format"))
+LLM_EVENTS     = int(_LLM_CFG.get("events_in_prompt") or 0)     # 0 = whole log (pilot)
+LLM_REASON_W   = int(_LLM_CFG.get("reasoning_words") or 0)      # 0 = "one short paragraph" (pilot)
 
 DASHBOARD_STATE_FILE  = "/tmp/uav_dashboard_state.json"
 DASHBOARD_LOG_DISPLAY = 8
@@ -262,6 +286,8 @@ class DatasetCollector:
                 "next_checkpoint":       kw.get("checkpoint", ""),
                 "response_time_seconds": round(kw.get("response_time_seconds", 0), 2),
                 "fallback_used":         kw.get("fallback_used", False),
+                "decision_source":       kw.get("decision_source") or
+                                         ("low_confidence" if kw.get("fallback_used") else "llm"),
                 "was_reentry_decision":  kw.get("was_reentry", False),
                 "llm_meta":              kw.get("llm_meta"),
                 "applied":               kw.get("applied", True),
@@ -488,6 +514,8 @@ class UAVAutonomousNode(Node):
         # prompt-building code so any prompt change is visible in the logs.
         self._last_llm_meta  = None
         self.llm_model_digest = self._ollama_model_digest()
+        if _LLM_CFG.get("warmup"):
+            threading.Thread(target=self._llm_warmup, daemon=True).start()
         self.prompt_code_sha256 = hashlib.sha256(
             inspect.getsource(type(self)._query_llm_intent).encode("utf-8")).hexdigest()
         self.get_logger().info(
@@ -587,7 +615,7 @@ class UAVAutonomousNode(Node):
 
     def _battery_tick(self):
         """Advance the battery model one control step (fixed dt -> deterministic)."""
-        flying = self.counter >= 120 and not self.block_landed   # from ARM command until landed
+        flying = self.counter >= (getattr(self, "_arm_at", None) or 10**9) and not self.block_landed   # from ARM command until landed
         events = self.batt.step(self.vel, self.timer_period, flying)
         last   = self.batt.last
         self.battery_volt = last["voltage_v"]
@@ -711,7 +739,8 @@ class UAVAutonomousNode(Node):
 
     def _planner_calls(self):
         return [{"id": sct["name"], "e": sct["pos"][1], "n": sct["pos"][0], "rank": sct["priority"],
-                 "done": sct["name"] in self.reported_calls or sct["name"] in self.held_out}
+                 "done": (sct["name"] in self.reported_calls or sct["name"] in self.held_out
+                          or sct["id"] in self.visited_sectors)}
                 for sct in MAP["sectors"]]
 
     def _make_plan(self):
@@ -773,7 +802,10 @@ class UAVAutonomousNode(Node):
                "holding_for": self.current_wp_name if (self.drone_state == DroneState.AUTO_DWELLING
                                                        and self.current_wp_name in CALL_TEXT) else None,
                "calls": calls, "zones": self.cond.zones if self.cond and self.cond.ok else [],
-               "plan": plan, "events": self.get_event_log_string(),
+               "plan": plan,
+               "events": ("\n".join(f"  {x}" for x in self.event_log[-LLM_EVENTS:]) or "  none")
+                         if LLM_EVENTS else self.get_event_log_string(),
+               "reasoning_words": LLM_REASON_W,
                "reserve_pct": g.get("reserve_pct") or 0.0, "reserve_per_100m": g.get("reserve_pct_per_100m", 1.0)}
         return flood_prompt.build_prompt(ctx)
 
@@ -789,7 +821,7 @@ class UAVAutonomousNode(Node):
         """G1/G4: update Condition from contacts and no-fly zones (fixed dt, like the battery)."""
         if self.cond is None or not self.cond.ok or not self.pos_initialized:
             return
-        flying = self.counter >= 120 and not self.block_landed
+        flying = self.counter >= (getattr(self, "_arm_at", None) or 10**9) and not self.block_landed
         e, n, u = self.current_pos[1], self.current_pos[0], -self.current_pos[2] + HOME_ROOF_M   # height above ground
         vel = (self.vel[1], self.vel[0], -self.vel[2])
         events = self.cond.step(e, n, u, vel, self.timer_period, flying)
@@ -942,9 +974,9 @@ class UAVAutonomousNode(Node):
             return "RETURNING"
         if self.drone_state != DroneState.MANUAL:
             return "AUTONOMOUS"
-        if (TAU_S is None and getattr(self, "control_live_time", None) is not None
-                and (time.time() - self.last_key_time) >= SESSION["episode_min_s"]):
-            return "HOLD"
+        # Ben 18 Nov: while the operator has control the status always reads "You are
+        # flying" (no HOLD label when idle in the control block); an agent hold shows as
+        # "Agent is flying - Hold position".
         return "MANUAL"
 
     def _write_dashboard_state(self):
@@ -1162,7 +1194,7 @@ Consider: Is it safe to resume? Is the drift acceptable? Is this a pattern?
         take-off."""
         if getattr(self, "control_live_time", None) is not None:
             return True
-        if self.counter >= 120 and self.pos_initialized and -self.current_pos[2] >= CONTROL_LIVE_ALT_M:
+        if self.counter >= (getattr(self, "_arm_at", None) or 10**9) and self.pos_initialized and -self.current_pos[2] >= CONTROL_LIVE_ALT_M:
             self.control_live_time = time.time()
             self.last_key_time     = self.control_live_time
             self.log_event(f"Control live (airborne {-self.current_pos[2]:.1f} m). Inaction timer started.")
@@ -1175,6 +1207,10 @@ Consider: Is it safe to resume? Is the drift acceptable? Is this a pattern?
         if not self._control_live():
             return False
         if TAU_S is None:
+            return False
+        grace = SESSION["block"].get("grace_s")
+        grace = TAKEOVER_GRACE_S if grace is None else float(grace)
+        if time.time() - self.control_live_time < grace:     # N7: no takeover right after launch
             return False
         return (time.time() - self.last_key_time) > TAU_S
 
@@ -1393,7 +1429,7 @@ Consider: Is it safe to resume? Is the drift acceptable? Is this a pattern?
             self.log_event(f"LLM failed: {e} — " + ("following the route plan" if self.planner is not None else "HOLD_SAFE"))
             # Overrides NOT cleared on failure — operator must press R
             intent  = self._safe_fallback_intent() if self.planner is not None else Intent.HOLD_SAFE
-            applied = self.drone_state != DroneState.MANUAL
+            applied = self.drone_state != DroneState.MANUAL and not self.block_ended
             if applied:
                 self.post_signal_loss_reentry = False
                 new_target, wp_name  = self._generate_waypoint(intent)
@@ -1413,7 +1449,8 @@ Consider: Is it safe to resume? Is the drift acceptable? Is this a pattern?
                 last_loss_battery_cost=snap_loss_cost, last_loss_drift=snap_loss_drift,
                 pre_loss_intent=snap_pre_intent, pre_loss_wp=snap_pre_wp,
                 intent=intent, wp_name=wp_name,
-                reasoning=f"LLM failed: {e}. HOLD_SAFE fallback.",
+                reasoning=f"LLM failed: {e}. Fallback: {intent.name}.",
+                decision_source=("timeout" if "timed out" in str(e).lower() else "error"),
                 confidence=99, checkpoint="Until LLM recovers",
                 response_time_seconds=response_time, fallback_used=True, was_reentry=was_reentry,
                 llm_meta=self._last_llm_meta, applied=applied,
@@ -1423,6 +1460,21 @@ Consider: Is it safe to resume? Is the drift acceptable? Is this a pattern?
 
         finally:
             self.llm_running = False
+
+    def _llm_warmup(self):
+        """Load the model into memory before the block starts (logged)."""
+        t0 = time.time()
+        try:
+            body = {"model": LLM_MODEL, "prompt": "Reply with {}", "stream": False,
+                    "options": {"num_predict": 1}, "keep_alive": LLM_KEEP_ALIVE or "30m"}
+            req = urllib.request.Request(f"{LLM_URL}/api/generate", data=json.dumps(body).encode("utf-8"),
+                                         headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=300) as resp:
+                r = json.loads(resp.read().decode("utf-8"))
+            self.log_event(f"LLM warm-up: {LLM_MODEL} loaded in {(r.get('load_duration') or 0) / 1e9:.1f} s "
+                           f"({time.time() - t0:.1f} s total).")
+        except Exception as e:
+            self.log_event(f"LLM warm-up failed after {time.time() - t0:.1f} s: {e}")
 
     def _query_llm_intent(self):
         elapsed   = time.time() - self.last_key_time
@@ -1510,24 +1562,28 @@ Think like an experienced pilot. Respond ONLY with valid JSON:
             "prompt_code_sha256": self.prompt_code_sha256,
             "agent_plan": self.agent_plan if self.planner is not None else None,
         }
-        payload = json.dumps({
-            "model": LLM_MODEL,
-            "prompt": prompt,
-            "stream": False,
-            "options": LLM_OPTIONS,
-        }).encode("utf-8")
+        body = {"model": LLM_MODEL, "prompt": prompt, "stream": False, "options": LLM_OPTIONS}
+        if LLM_KEEP_ALIVE:
+            body["keep_alive"] = LLM_KEEP_ALIVE
+        if LLM_JSON:
+            body["format"] = "json"
+        self._last_llm_meta["request"] = {k: v for k, v in body.items() if k != "prompt"}
+        payload = json.dumps(body).encode("utf-8")
         req = urllib.request.Request(
             f"{LLM_URL}/api/generate",
             data=payload,
             headers={"Content-Type": "application/json"}
         )
-        with urllib.request.urlopen(req, timeout=60) as resp:
+        with urllib.request.urlopen(req, timeout=LLM_TIMEOUT_S) as resp:
             api_result = json.loads(resp.read().decode("utf-8"))
         self._last_llm_meta.update({
             "response_model": api_result.get("model"),
             "prompt_eval_count": api_result.get("prompt_eval_count"),
             "eval_count": api_result.get("eval_count"),
             "total_duration_s": (api_result.get("total_duration") or 0) / 1e9,
+            "load_duration_s": (api_result.get("load_duration") or 0) / 1e9,
+            "prompt_eval_duration_s": (api_result.get("prompt_eval_duration") or 0) / 1e9,
+            "eval_duration_s": (api_result.get("eval_duration") or 0) / 1e9,
         })
         response   = api_result.get("response", "").strip()
         json_match = re.search(r'\{[^{}]*"intent"[^{}]*\}', response, re.DOTALL)
@@ -1694,11 +1750,19 @@ Think like an experienced pilot. Respond ONLY with valid JSON:
             self._carrot = None
             self._via_goal = None                 # re-plan detours from wherever control is handed back
             mv = getattr(self, "manual_vel", None)
+            if mv is not None and getattr(self, "manual_stick_active", False):
+                # Ben 18 Nov: stick held -> PX4 tracks the stick velocity directly (x/y position
+                # left free, NaN), like a commercial drone's position mode; altitude stays held.
+                return [float("nan"), float("nan"), tgt[2]], [float(v) for v in mv]
             return tgt, ([float(v) for v in mv] if mv is not None else [0.0, 0.0, 0.0])
         dt = self.timer_period
         if getattr(self, "_carrot", None) is None:
             self._carrot   = [float(self.current_pos[0]), float(self.current_pos[1])]
             self._carrot_v = 0.0
+            # Ben 18 Nov: the agent keeps its altitude (at least the viewing altitude) and
+            # hovers over each target; it never descends into position.
+            self._agent_z = min(float(self.current_pos[2]), -MAP["transit_alt_m"])
+        tgt[2] = getattr(self, "_agent_z", tgt[2])
         # G3 (simple): detour via-points around no-fly zones, recomputed when the goal changes
         goal_key = (round(tgt[0], 1), round(tgt[1], 1))
         if getattr(self, "_via_goal", None) != goal_key:
@@ -2025,10 +2089,15 @@ Think like an experienced pilot. Respond ONLY with valid JSON:
         self.traj_pub.publish(sp)
 
         # ---- Arm sequence ----
-        if self.counter == 100:
+        # Ben 18 Nov: ~9 s from start to control was too long. Offboard once setpoints have
+        # streamed for 1 s and the position is known (was a fixed 5 s), ARM 0.5 s later (was 6 s).
+        if getattr(self, "_offb_at", None) is None and self.counter >= 20 and self.pos_initialized:
+            self._offb_at = self.counter
             self.send_cmd(176, 1.0, 6.0)   # enable offboard
             self.log_event("Offboard mode command sent.")
-        if self.counter == 120:
+        if getattr(self, "_arm_at", None) is None and getattr(self, "_offb_at", None) is not None \
+                and self.counter >= self._offb_at + 10:
+            self._arm_at = self.counter
             self.send_cmd(400, 1.0)         # ARM
             self.log_event("ARM command sent.")
 
