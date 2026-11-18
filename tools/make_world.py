@@ -70,10 +70,10 @@ WATER_TEX = os.path.join(REPO, "models", "flood_water", "textures")   # tools/ma
 WATER_TRANSPARENCY = 0.3      # 70 % opaque (Ben, 23 Oct)
 FLOOD_BASE_M = 0.10           # world-wide flood sheet depth; scenes raise the level locally
 FLOOD_SIZE_M = 4000.0         # = ground plane
-FLOOD_RGBA = "0.40 0.44 0.45 1"   # blue-grey-brown, matches the standing texture
-FOAM_RGBA = "0.86 0.83 0.76 1"
+FLOOD_RGBA = "0.42 0.33 0.20 1"   # Ben 7 Nov: muddy brown, stands out from grey roads/green ground (was 0.40 0.44 0.45)
+FOAM_RGBA = "0.97 0.96 0.92 1"   # Ben 7 Nov: brighter so flowing water / waterline reads at 10 m
 FOAM_R = 0.45                 # foam collar radius around a person at the waterline (m)
-WAKE_LEN = 1.6                # flowing: wake trail downstream of each person (m)
+WAKE_LEN = 3.0                # flowing: wake trail downstream of each person (m); Ben 7 Nov: was 1.6
 
 
 def water(name, x, y, sx, sy, category, base=0.0, flow_yaw=0.0, depth=None):
@@ -210,8 +210,8 @@ PLACE_MAX_M = 120.0
 # Cars are one simple model with glass cabins so occupants are visible and all
 # cars in a lot look identical (S5a: find the occupied one).
 # ---------------------------------------------------------------------------
-CAR_COLOURS = ["0.62 0.62 0.64 1", "0.20 0.22 0.26 1", "0.55 0.12 0.10 1", "0.82 0.82 0.80 1",
-               "0.16 0.24 0.38 1", "0.35 0.36 0.34 1"]
+CAR_COLOURS = ["0.85 0.12 0.10 1", "0.95 0.80 0.10 1", "0.10 0.35 0.85 1", "0.95 0.95 0.95 1",
+               "0.95 0.50 0.05 1", "0.10 0.65 0.30 1"]   # Ben 7 Nov: saturated, visible against water
 GLASS_RGBA = "0.55 0.62 0.68 1"
 GLASS_TRANSPARENCY = 0.6
 
@@ -245,7 +245,7 @@ ACTOR = "https://fuel.gazebosim.org/1.0/Mingfei/models/actor/tip/files/meshes"
 ACTOR_CLIP = {"standing": "talk_b", "still": "stand", "sitting": "sitting", "lying": "stand"}
 ACTOR_ROOT_Z = {"standing": 1.0, "still": 1.0, "sitting": 0.55, "lying": 0.18}   # actor root (hips) above its feet/seat
 ACTOR_YAW = 0.0            # added to every yaw if the mesh's forward axis differs (tune in Gazebo)
-AID_RGBA = "0.78 0.80 0.82 1"
+AID_RGBA = "0.98 0.55 0.05 1"   # Ben 7 Nov: high-visibility orange walker/cane marks immobile people
 WALKER_MAX_DEPTH = 0.3     # walker in ankle-deep water; cane when deeper (a walker would be underwater)
 
 

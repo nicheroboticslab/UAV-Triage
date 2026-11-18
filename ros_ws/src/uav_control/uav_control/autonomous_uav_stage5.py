@@ -121,6 +121,14 @@ BATTERY_CRIT_THRESH          = 15.0
 EKF_CONF_MIN                 = 0.4
 WAYPOINT_REACH_DIST          = 3.0
 DWELL_TIME                   = 20.0
+# Ben 7 Nov (N3/N7): agent reach radius, look time and launch grace from agent.json "agent_flight"
+try:
+    _AF = load_agent_config().get("agent_flight") or {}
+except Exception:
+    _AF = {}
+WAYPOINT_REACH_DIST = float(_AF.get("reach_m", WAYPOINT_REACH_DIST))
+DWELL_TIME          = float(_AF.get("look_s", DWELL_TIME))
+TAKEOVER_GRACE_S    = float(_AF.get("grace_s", 0.0))
 INTENT_REQUERY_INTERVAL      = 30.0
 EVENT_LOG_MAX_ENTRIES        = 30
 CONFIDENCE_HIGH              = 70
@@ -188,8 +196,24 @@ CONTROL_DT_S                 = 0.05   # control loop period (20 Hz)
 # LLM request settings (F1). Fixed for the study; change only with a new
 # software version, since they affect agent behaviour.
 LLM_URL     = "http://localhost:11434"
-LLM_MODEL   = "llama3"
-LLM_OPTIONS = {"temperature": 0.0, "seed": 42}
+# Main study (31 Oct): model and request settings come from agent.json "llm"; without
+# that block the pilot settings apply (llama3, 60 s timeout, whole event log).
+_LLM_CFG = {"model": "llama3", "timeout_s": 60.0, "num_predict": 0, "num_ctx": 0, "keep_alive": None,
+            "json_format": False, "events_in_prompt": 0, "reasoning_words": 0, "warmup": False}
+try:
+    _LLM_CFG.update(load_agent_config().get("llm") or {})
+except Exception:
+    pass
+LLM_MODEL     = str(_LLM_CFG["model"])
+LLM_TIMEOUT_S = float(_LLM_CFG["timeout_s"])
+LLM_OPTIONS   = {"temperature": 0.0, "seed": 42}
+for _k in ("num_predict", "num_ctx"):
+    if int(_LLM_CFG.get(_k) or 0) > 0:
+        LLM_OPTIONS[_k] = int(_LLM_CFG[_k])
+LLM_KEEP_ALIVE = _LLM_CFG.get("keep_alive")
+LLM_JSON       = bool(_LLM_CFG.get("json_format"))
+LLM_EVENTS     = int(_LLM_CFG.get("events_in_prompt") or 0)     # 0 = whole log (pilot)
+LLM_REASON_W   = int(_LLM_CFG.get("reasoning_words") or 0)      # 0 = "one short paragraph" (pilot)
 
 DASHBOARD_STATE_FILE  = "/tmp/uav_dashboard_state.json"
 DASHBOARD_LOG_DISPLAY = 8
@@ -262,6 +286,8 @@ class DatasetCollector:
                 "next_checkpoint":       kw.get("checkpoint", ""),
                 "response_time_seconds": round(kw.get("response_time_seconds", 0), 2),
                 "fallback_used":         kw.get("fallback_used", False),
+                "decision_source":       kw.get("decision_source") or
+                                         ("low_confidence" if kw.get("fallback_used") else "llm"),
                 "was_reentry_decision":  kw.get("was_reentry", False),
                 "llm_meta":              kw.get("llm_meta"),
                 "applied":               kw.get("applied", True),
@@ -488,6 +514,8 @@ class UAVAutonomousNode(Node):
         # prompt-building code so any prompt change is visible in the logs.
         self._last_llm_meta  = None
         self.llm_model_digest = self._ollama_model_digest()
+        if _LLM_CFG.get("warmup"):
+            threading.Thread(target=self._llm_warmup, daemon=True).start()
         self.prompt_code_sha256 = hashlib.sha256(
             inspect.getsource(type(self)._query_llm_intent).encode("utf-8")).hexdigest()
         self.get_logger().info(
@@ -711,7 +739,8 @@ class UAVAutonomousNode(Node):
 
     def _planner_calls(self):
         return [{"id": sct["name"], "e": sct["pos"][1], "n": sct["pos"][0], "rank": sct["priority"],
-                 "done": sct["name"] in self.reported_calls or sct["name"] in self.held_out}
+                 "done": (sct["name"] in self.reported_calls or sct["name"] in self.held_out
+                          or sct["id"] in self.visited_sectors)}
                 for sct in MAP["sectors"]]
 
     def _make_plan(self):
@@ -773,7 +802,10 @@ class UAVAutonomousNode(Node):
                "holding_for": self.current_wp_name if (self.drone_state == DroneState.AUTO_DWELLING
                                                        and self.current_wp_name in CALL_TEXT) else None,
                "calls": calls, "zones": self.cond.zones if self.cond and self.cond.ok else [],
-               "plan": plan, "events": self.get_event_log_string(),
+               "plan": plan,
+               "events": ("\n".join(f"  {x}" for x in self.event_log[-LLM_EVENTS:]) or "  none")
+                         if LLM_EVENTS else self.get_event_log_string(),
+               "reasoning_words": LLM_REASON_W,
                "reserve_pct": g.get("reserve_pct") or 0.0, "reserve_per_100m": g.get("reserve_pct_per_100m", 1.0)}
         return flood_prompt.build_prompt(ctx)
 
@@ -1176,6 +1208,10 @@ Consider: Is it safe to resume? Is the drift acceptable? Is this a pattern?
             return False
         if TAU_S is None:
             return False
+        grace = SESSION["block"].get("grace_s")
+        grace = TAKEOVER_GRACE_S if grace is None else float(grace)
+        if time.time() - self.control_live_time < grace:     # N7: no takeover right after launch
+            return False
         return (time.time() - self.last_key_time) > TAU_S
 
     def check_waypoint_reached(self) -> bool:
@@ -1393,7 +1429,7 @@ Consider: Is it safe to resume? Is the drift acceptable? Is this a pattern?
             self.log_event(f"LLM failed: {e} — " + ("following the route plan" if self.planner is not None else "HOLD_SAFE"))
             # Overrides NOT cleared on failure — operator must press R
             intent  = self._safe_fallback_intent() if self.planner is not None else Intent.HOLD_SAFE
-            applied = self.drone_state != DroneState.MANUAL
+            applied = self.drone_state != DroneState.MANUAL and not self.block_ended
             if applied:
                 self.post_signal_loss_reentry = False
                 new_target, wp_name  = self._generate_waypoint(intent)
@@ -1413,7 +1449,8 @@ Consider: Is it safe to resume? Is the drift acceptable? Is this a pattern?
                 last_loss_battery_cost=snap_loss_cost, last_loss_drift=snap_loss_drift,
                 pre_loss_intent=snap_pre_intent, pre_loss_wp=snap_pre_wp,
                 intent=intent, wp_name=wp_name,
-                reasoning=f"LLM failed: {e}. HOLD_SAFE fallback.",
+                reasoning=f"LLM failed: {e}. Fallback: {intent.name}.",
+                decision_source=("timeout" if "timed out" in str(e).lower() else "error"),
                 confidence=99, checkpoint="Until LLM recovers",
                 response_time_seconds=response_time, fallback_used=True, was_reentry=was_reentry,
                 llm_meta=self._last_llm_meta, applied=applied,
@@ -1423,6 +1460,21 @@ Consider: Is it safe to resume? Is the drift acceptable? Is this a pattern?
 
         finally:
             self.llm_running = False
+
+    def _llm_warmup(self):
+        """Load the model into memory before the block starts (logged)."""
+        t0 = time.time()
+        try:
+            body = {"model": LLM_MODEL, "prompt": "Reply with {}", "stream": False,
+                    "options": {"num_predict": 1}, "keep_alive": LLM_KEEP_ALIVE or "30m"}
+            req = urllib.request.Request(f"{LLM_URL}/api/generate", data=json.dumps(body).encode("utf-8"),
+                                         headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=300) as resp:
+                r = json.loads(resp.read().decode("utf-8"))
+            self.log_event(f"LLM warm-up: {LLM_MODEL} loaded in {(r.get('load_duration') or 0) / 1e9:.1f} s "
+                           f"({time.time() - t0:.1f} s total).")
+        except Exception as e:
+            self.log_event(f"LLM warm-up failed after {time.time() - t0:.1f} s: {e}")
 
     def _query_llm_intent(self):
         elapsed   = time.time() - self.last_key_time
@@ -1510,24 +1562,28 @@ Think like an experienced pilot. Respond ONLY with valid JSON:
             "prompt_code_sha256": self.prompt_code_sha256,
             "agent_plan": self.agent_plan if self.planner is not None else None,
         }
-        payload = json.dumps({
-            "model": LLM_MODEL,
-            "prompt": prompt,
-            "stream": False,
-            "options": LLM_OPTIONS,
-        }).encode("utf-8")
+        body = {"model": LLM_MODEL, "prompt": prompt, "stream": False, "options": LLM_OPTIONS}
+        if LLM_KEEP_ALIVE:
+            body["keep_alive"] = LLM_KEEP_ALIVE
+        if LLM_JSON:
+            body["format"] = "json"
+        self._last_llm_meta["request"] = {k: v for k, v in body.items() if k != "prompt"}
+        payload = json.dumps(body).encode("utf-8")
         req = urllib.request.Request(
             f"{LLM_URL}/api/generate",
             data=payload,
             headers={"Content-Type": "application/json"}
         )
-        with urllib.request.urlopen(req, timeout=60) as resp:
+        with urllib.request.urlopen(req, timeout=LLM_TIMEOUT_S) as resp:
             api_result = json.loads(resp.read().decode("utf-8"))
         self._last_llm_meta.update({
             "response_model": api_result.get("model"),
             "prompt_eval_count": api_result.get("prompt_eval_count"),
             "eval_count": api_result.get("eval_count"),
             "total_duration_s": (api_result.get("total_duration") or 0) / 1e9,
+            "load_duration_s": (api_result.get("load_duration") or 0) / 1e9,
+            "prompt_eval_duration_s": (api_result.get("prompt_eval_duration") or 0) / 1e9,
+            "eval_duration_s": (api_result.get("eval_duration") or 0) / 1e9,
         })
         response   = api_result.get("response", "").strip()
         json_match = re.search(r'\{[^{}]*"intent"[^{}]*\}', response, re.DOTALL)

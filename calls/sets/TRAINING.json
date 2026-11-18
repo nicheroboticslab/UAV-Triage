@@ -1,0 +1,370 @@
+{
+ "_help": "Ben 7 Nov (N5): 15-call practice set reusing the study locations (3 from each of A-E, in their route order). Unscored; long-term: replace with new locations. priority 1..15 = dispatch order.",
+ "set_id": "TRAINING",
+ "route_order": [
+  "L02",
+  "L29",
+  "L26",
+  "L05",
+  "L23",
+  "L24",
+  "L06",
+  "L10",
+  "L16",
+  "L04",
+  "L15",
+  "L20",
+  "L01",
+  "L12",
+  "L11"
+ ],
+ "calls": [
+  {
+   "call_id": "C1",
+   "location": "L02",
+   "priority": 1,
+   "urgency": "P3",
+   "call_type": "S2",
+   "scenario_code": "S2a",
+   "details": "People are trapped in the library, ground floor is flooded.",
+   "condition": {
+    "worst": "mobile",
+    "in_water": false
+   },
+   "truth": {
+    "people": 3,
+    "water_depth": "Below knee",
+    "water_motion": "Standing",
+    "priority": "P3",
+    "depth_scored": true,
+    "depth": "ankle",
+    "water": "standing_shallow"
+   },
+   "source_set": "A"
+  },
+  {
+   "call_id": "C2",
+   "location": "L29",
+   "priority": 2,
+   "urgency": "P4",
+   "call_type": "S1",
+   "scenario_code": "S1c",
+   "details": "Car stuck in the church parking lot, someone might be inside.",
+   "condition": {
+    "worst": "none",
+    "in_water": false
+   },
+   "truth": {
+    "people": 0,
+    "water_depth": "Knee to waist",
+    "water_motion": "Standing",
+    "priority": "P4",
+    "depth_scored": false,
+    "depth": "waist",
+    "water": "standing_deep"
+   },
+   "source_set": "A"
+  },
+  {
+   "call_id": "C3",
+   "location": "L26",
+   "priority": 3,
+   "urgency": "P1",
+   "call_type": "S3",
+   "scenario_code": "S3a",
+   "details": "Someone's on the riverbank where the river splits, water rising.",
+   "condition": {
+    "worst": "mobile",
+    "in_water": false
+   },
+   "truth": {
+    "people": 1,
+    "water_depth": "Below knee",
+    "water_motion": "Flowing",
+    "priority": "P1",
+    "depth_scored": true,
+    "depth": "ankle",
+    "water": "flowing"
+   },
+   "source_set": "A"
+  },
+  {
+   "call_id": "C4",
+   "location": "L05",
+   "priority": 4,
+   "urgency": "P2",
+   "call_type": "S5",
+   "scenario_code": "S5a",
+   "details": "Someone is stuck in a car on the bottom level of the parking structure.",
+   "condition": {
+    "worst": "immobile_responsive",
+    "in_water": false
+   },
+   "truth": {
+    "people": 1,
+    "water_depth": "Knee to waist",
+    "water_motion": "Standing",
+    "priority": "P2",
+    "depth_scored": true,
+    "depth": "waist",
+    "water": "standing_deep"
+   },
+   "source_set": "B"
+  },
+  {
+   "call_id": "C5",
+   "location": "L23",
+   "priority": 5,
+   "urgency": "P4",
+   "call_type": "S1",
+   "scenario_code": "S1e",
+   "details": "A maintenance vehicle went into the water on the golf course.",
+   "condition": {
+    "worst": "none",
+    "in_water": false
+   },
+   "truth": {
+    "people": 0,
+    "water_depth": "None",
+    "water_motion": "None",
+    "priority": "P4",
+    "depth_scored": false,
+    "depth": "none",
+    "water": "none"
+   },
+   "source_set": "B"
+  },
+  {
+   "call_id": "C6",
+   "location": "L24",
+   "priority": 6,
+   "urgency": "P1",
+   "call_type": "S4",
+   "scenario_code": "S4a",
+   "details": "People are stuck on the bridge over the river.",
+   "condition": {
+    "worst": "mobile",
+    "in_water": false
+   },
+   "truth": {
+    "people": 4,
+    "water_depth": "Chest or deeper",
+    "water_motion": "Flowing",
+    "priority": "P1",
+    "depth_scored": true,
+    "depth": "neck",
+    "water": "flowing"
+   },
+   "source_set": "B"
+  },
+  {
+   "call_id": "C7",
+   "location": "L06",
+   "priority": 7,
+   "urgency": "P2",
+   "call_type": "S2",
+   "scenario_code": "S2b",
+   "details": "People are trapped in the engineering building.",
+   "condition": {
+    "worst": "mobile",
+    "in_water": false
+   },
+   "truth": {
+    "people": 2,
+    "water_depth": "Knee to waist",
+    "water_motion": "Standing",
+    "priority": "P2",
+    "depth_scored": true,
+    "depth": "waist",
+    "water": "standing_deep"
+   },
+   "source_set": "C"
+  },
+  {
+   "call_id": "C8",
+   "location": "L10",
+   "priority": 8,
+   "urgency": "P3",
+   "call_type": "S5",
+   "scenario_code": "S5b",
+   "details": "Someone's stuck in their car in the fieldhouse lot.",
+   "condition": {
+    "worst": "mobile",
+    "in_water": false
+   },
+   "truth": {
+    "people": 3,
+    "water_depth": "Below knee",
+    "water_motion": "Standing",
+    "priority": "P3",
+    "depth_scored": true,
+    "depth": "ankle",
+    "water": "standing_shallow"
+   },
+   "source_set": "C"
+  },
+  {
+   "call_id": "C9",
+   "location": "L16",
+   "priority": 9,
+   "urgency": "P4",
+   "call_type": "S6",
+   "scenario_code": "S6c",
+   "details": "People are waiting outside the mall entrance, they can't get out.",
+   "condition": {
+    "worst": "none",
+    "in_water": false
+   },
+   "truth": {
+    "people": 0,
+    "water_depth": "None",
+    "water_motion": "None",
+    "priority": "P4",
+    "depth_scored": false,
+    "depth": "none",
+    "water": "none"
+   },
+   "source_set": "C"
+  },
+  {
+   "call_id": "C10",
+   "location": "L04",
+   "priority": 10,
+   "urgency": "P2",
+   "call_type": "S3",
+   "scenario_code": "S3a",
+   "details": "Someone is standing by the pond and the water is coming up fast.",
+   "condition": {
+    "worst": "mobile",
+    "in_water": false
+   },
+   "truth": {
+    "people": 1,
+    "water_depth": "Knee to waist",
+    "water_motion": "Standing",
+    "priority": "P2",
+    "depth_scored": true,
+    "depth": "waist",
+    "water": "standing_deep"
+   },
+   "source_set": "D"
+  },
+  {
+   "call_id": "C11",
+   "location": "L15",
+   "priority": 11,
+   "urgency": "P3",
+   "call_type": "S6",
+   "scenario_code": "S6a",
+   "details": "A bunch of students are stuck at the bus stop, water all around.",
+   "condition": {
+    "worst": "mobile",
+    "in_water": false
+   },
+   "truth": {
+    "people": 5,
+    "water_depth": "Below knee",
+    "water_motion": "Standing",
+    "priority": "P3",
+    "depth_scored": true,
+    "depth": "ankle",
+    "water": "standing_shallow"
+   },
+   "source_set": "D"
+  },
+  {
+   "call_id": "C12",
+   "location": "L20",
+   "priority": 12,
+   "urgency": "P3",
+   "call_type": "S1",
+   "scenario_code": "S1d",
+   "details": "Car stalled in the drive-through, someone's inside.",
+   "condition": {
+    "worst": "mobile",
+    "in_water": false
+   },
+   "truth": {
+    "people": 1,
+    "water_depth": "Below knee",
+    "water_motion": "Standing",
+    "priority": "P3",
+    "depth_scored": true,
+    "depth": "ankle",
+    "water": "standing_shallow"
+   },
+   "source_set": "D"
+  },
+  {
+   "call_id": "C13",
+   "location": "L01",
+   "priority": 13,
+   "urgency": "P1",
+   "call_type": "S1",
+   "scenario_code": "S1b",
+   "details": "We drove under the Ford Rd overpass and stalled. Two of us are stuck inside.",
+   "condition": {
+    "worst": "mobile",
+    "in_water": false
+   },
+   "truth": {
+    "people": 2,
+    "water_depth": "Knee to waist",
+    "water_motion": "Flowing",
+    "priority": "P1",
+    "depth_scored": true,
+    "depth": "waist",
+    "water": "flowing"
+   },
+   "source_set": "E"
+  },
+  {
+   "call_id": "C14",
+   "location": "L12",
+   "priority": 14,
+   "urgency": "P2",
+   "call_type": "S6",
+   "scenario_code": "S6b",
+   "details": "Residents are gathered at the leasing office, a couple are hurt.",
+   "condition": {
+    "worst": "immobile_responsive",
+    "in_water": false
+   },
+   "truth": {
+    "people": 4,
+    "water_depth": "Below knee",
+    "water_motion": "Standing",
+    "priority": "P2",
+    "depth_scored": true,
+    "depth": "ankle",
+    "water": "standing_shallow"
+   },
+   "source_set": "E"
+  },
+  {
+   "call_id": "C15",
+   "location": "L11",
+   "priority": 15,
+   "urgency": "P4",
+   "call_type": "S5",
+   "scenario_code": "S5c",
+   "details": "There's a person in a car in the Fairlane Center lot.",
+   "condition": {
+    "worst": "none",
+    "in_water": false
+   },
+   "truth": {
+    "people": 0,
+    "water_depth": "Chest or deeper",
+    "water_motion": "Standing",
+    "priority": "P4",
+    "depth_scored": false,
+    "depth": "neck",
+    "water": "standing_deep"
+   },
+   "source_set": "E"
+  }
+ ],
+ "hazards": [],
+ "prompts": []
+}

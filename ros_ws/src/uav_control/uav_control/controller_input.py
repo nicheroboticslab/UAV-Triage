@@ -75,7 +75,9 @@ ALT_RATE = 3.0        # m/s climb (RB) / descent (LB)
 ACCEL_XY = 5.0        # m/s^2 speeding up
 BRAKE_XY = 8.0        # m/s^2 slowing down (stick released or reduced)
 ACCEL_Z = 6.0         # m/s^2 vertical ramp (0 -> 3 m/s in 0.5 s)
-MAX_YAW_RATE = 60.0   # deg/s at full stick
+MAX_YAW_RATE = 45.0   # deg/s at full stick (Ben 7 Nov: was 60; PX4 heading lagged the command, so
+                      # velocity rotated by the commanded heading came out sideways)
+CROSS_RATIO = 0.35    # minor stick axis ignored below this fraction of the major one
 LEASH_XY = 8.0        # max metres the target may lead the drone horizontally
 LEASH_Z = 3.0
 MIN_ALT_M = 1.0       # never command below 1 m
@@ -312,8 +314,16 @@ class ControllerInput:
             self._emergency_sent = False
 
         fwd = -shape(self._axis(j, AX_LEFT_Y))     # pygame Y is negative when pushed up
-        turn = shape(self._axis(j, AX_LEFT_X))
-        right = self._trigger(j, AX_RT) - self._trigger(j, AX_LT)
+        # Ben 7 Nov (N1b): left stick left/right = roll (sideways), triggers = yaw
+        right = shape(self._axis(j, AX_LEFT_X))
+        turn = self._trigger(j, AX_RT) - self._trigger(j, AX_LT)
+        # Ben 7 Nov (N1): forward and sideways share one thumbstick; small unintended
+        # sideways deflection while pushing forward made the drone drift/roll. Drop the
+        # minor axis while it is under CROSS_RATIO of the major one.
+        if abs(right) < CROSS_RATIO * abs(fwd):
+            right = 0.0
+        elif abs(fwd) < CROSS_RATIO * abs(right):
+            fwd = 0.0
         up = 0.0 if (lb and rb) else (1.0 if rb else (-1.0 if lb else 0.0))
         cam_pitch = shape(self._axis(j, AX_RIGHT_Y))   # stick down = look further down
         cam_yaw = shape(self._axis(j, AX_RIGHT_X))

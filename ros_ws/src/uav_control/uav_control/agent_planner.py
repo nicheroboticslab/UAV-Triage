@@ -124,8 +124,13 @@ class Planner:
         best = None
         n = 0
         home = (0.0, 0.0)
-        for k in range(len(open_calls), 0, -1):
-            for perm in itertools.permutations(open_calls, k):
+        if len(open_calls) > 6:          # Ben 7 Nov: 15-call practice set - exhaustive search is infeasible;
+            cands = [self._greedy(pos_en, open_calls)]   # use one nearest-first order (and its prefixes)
+            cands = [cands[0][:k] for k in range(len(cands[0]), 0, -1)]
+        else:
+            cands = [perm for k in range(len(open_calls), 0, -1) for perm in itertools.permutations(open_calls, k)]
+        for perm in cands:
+            if True:
                 n += 1
                 t, pct, val, here = elapsed_s, battery_pct, 0.0, pos_en
                 for x in perm:
@@ -155,6 +160,15 @@ class Planner:
             out.update({"order": best[1], "value": round(best[2], 3), "time_s": round(best[3], 1),
                         "battery_end_pct": round(best[4], 2)})
         return out
+
+    def _greedy(self, pos_en, calls):
+        """Nearest-first order weighted by dispatch rank (used when there are too many calls)."""
+        left, here, order = list(calls), pos_en, []
+        while left:
+            x = min(left, key=lambda c: self.length(here, (c["e"], c["n"])) / float(
+                self.cfg["rank_weights"].get(str(c["rank"]), 1.0)))
+            order.append(x); left.remove(x); here = (x["e"], x["n"])
+        return order
 
     def gate(self, pos_en, battery_pct):
         """Deterministic battery gate before any LLM query: 7 land now (home out of
