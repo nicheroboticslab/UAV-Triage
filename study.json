@@ -22,7 +22,8 @@
     "_help": "Monitor per participant window: number in `xrandr --listmonitors` order (1 = first), an output name such as \"HDMI-1\", \"leftN\" = N-th monitor from the left, or \"leftmost\" / \"rightmost\". Check with: python3 tools/displays.py. Ben 18 Nov: portal = monitor 3, camera (projector view) = monitor 2 (was leftmost / rightmost).",
     "portal": 3,
     "camera": 2,
-    "_was": "displays.json"
+    "_was": "displays.json",
+    "manager": 1
   },
   "agent": {
     "_help": "Agent routing and hold settings (agent_planner.py, F2/G3; Ben 24 Oct). Value of a call = rank weight x 0.5^(arrival time / half_life_s). Proposed values; confirm in Experiment Design. 24 Oct 16:50 (Ben): hold_for_report off - the agent hovers DWELL_TIME (20 s) over a call, then continues even if no report has been filed.",
@@ -149,7 +150,37 @@
     "leash_z_m": 3.0,
     "deadzone": 0.18,
     "cross_ratio": 0.35,
-    "stick_frame": "body"
+    "stick_frame": "body",
+    "profile": "auto",
+    "_profile_note": "Ben 23 Nov: auto = InterLink DX profile when the device name contains \"interlink\", else Xbox. xbox / interlink force one. xbox_legacy = the unchanged pre-23-Nov controller code (controller_input_xbox.py).",
+    "back_stop": false,
+    "_back_stop_note": "Ben 23 Nov: Back/Select held 2 s no longer stops the session (study manager does).",
+    "interlink": {
+      "_help": "Spektrum InterLink DX, Mode 2 (tools/map_controller.py, 23 Nov). Axes: 0 yaw, 1 throttle (no spring), 3 roll, 4 pitch; up/right = +. Switch A (button 0): 1 = camera mode. Reset (button 13): recentre camera. START: Select wheel push (button 15; wheel spin left/right = buttons 16/17, 23 Nov 17:31 mapping). Throttle end zones (up_end / down_end): held there it keeps climbing / descending (Ben 23 Nov 15:50). Ben 23 Nov 16:35: Cancel (14) held 2 s = return home, land, block ends (as Xbox LB+RB); held 5 s (end_hold_s) = close the program (stop_session.sh); switch H (11) = operator hold (drone holds, agent off, only camera); R knob (axis 7) = minimap zoom. Ben 23 Nov 17:02: throttle = climb/descend RATE: above the neutral band (throttle_center +- throttle_neutral_band) climbs, below descends, up to alt_rate_ms at throttle_up_end / throttle_down_end; inside the band holds height.",
+      "axis_pitch": 4,
+      "axis_roll": 3,
+      "axis_yaw": 0,
+      "axis_throttle": 1,
+      "sign_pitch": 1.0,
+      "sign_roll": 1.0,
+      "sign_yaw": 1.0,
+      "sign_throttle": 1.0,
+      "throttle_deadband": 0.03,
+      "camera_switch_button": 0,
+      "recentre_button": 13,
+      "start_button": 15,
+      "throttle_up_end": 0.55,
+      "throttle_down_end": -0.68,
+      "home_button": 14,
+      "home_hold_s": 2.0,
+      "hold_switch_button": 11,
+      "hold_switch_enabled": true,
+      "end_hold_s": 5.0,
+      "throttle_center": 0.0,
+      "throttle_neutral_band": 0.15,
+      "throttle_move": 0.05,
+      "throttle_expo": 0.3
+    }
   },
   "tasks": {
     "_was": "constants in tools/make_tasks.py",

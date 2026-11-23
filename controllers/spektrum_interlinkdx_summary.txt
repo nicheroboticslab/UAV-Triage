@@ -1,0 +1,37 @@
+Spektrum InterLinkDX: 8 axes, 27 buttons  (2026-11-23 17:38)
+
+STICKS
+  left_vertical     axis 1  centre +0  up +19306  down -22976  (+ = up)
+  left_horizontal   axis 0  centre +0  right +26261  left -27520  (+ = right)
+  right_vertical    axis 4  centre +0  up +31743  down -26966  (+ = up)
+  right_horizontal  axis 3  centre +0  right +27839  left -26347  (+ = right)  cross-talk [4]
+
+SWITCHES (buttons that are on only in that position)
+  A: pos0 -> -   pos1 -> [0]
+  H: pos0 -> -   pos1 -> [11]
+  B: pos0 -> [1]   pos1 -> -   pos2 -> [2]
+  C: pos0 -> [3]   pos1 -> -   pos2 -> [4]
+  D: pos0 -> [5]   pos1 -> -   pos2 -> [6]
+  F: pos0 -> [8]   pos1 -> -   pos2 -> [7]
+  G: pos0 -> [10]   pos1 -> -   pos2 -> [9]
+
+BUTTONS / WHEEL / TRIMS
+  button_I               buttons [12] counts {'12': 1}
+  button_reset           buttons [13] counts {'13': 1}
+  button_cancel          buttons [14] counts {'14': 1}
+  select_push            buttons [15] counts {'15': 1}
+  select_roll_left       buttons [16] counts {'16': 179}
+  select_roll_right      buttons [17] counts {'17': 154}
+  trim_lower_left_left   buttons [18]
+  trim_lower_left_right  buttons [19]
+  trim_upper_left_up     buttons [21]
+  trim_upper_left_down   buttons [20]
+  trim_upper_right_up    buttons [25]
+  trim_upper_right_down  buttons [24]
+  trim_lower_right_left  buttons [22]
+  trim_lower_right_right buttons [23]
+
+KNOBS / SLIDERS
+  r_knob        axis 7: -32767 .. 32767
+  slider_left   axis 2: 26133 .. -32767
+  slider_right  axis 5: -27499 .. 32213

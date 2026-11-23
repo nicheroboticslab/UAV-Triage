@@ -73,6 +73,9 @@ MAP_FRAC = 0.42          # inset side as a fraction of the window height
 MAP_SPANS_M = [500, 1000, 2000, 3000]    # zoom levels: metres across the inset
 MAP_DEFAULT = 2                          # 2000 m across = 1 km radius around the drone (Ben, 24 Oct)
 DPAD_UP, DPAD_DOWN = 13, 14              # Ben's pad (controller_input.py --detect)
+# Ben 23 Nov: Spektrum InterLink DX - zoom with the R knob (axis 7): knob position picks the
+# zoom level (left = closest); buttons 13/14 are Reset / Cancel there, not zoom.
+IL_ZOOM_AXIS = 7
 TRAIL_DT_S, TRAIL_MAX = 0.5, 720         # trail point every 0.5 s, last 6 min
 MAP_RGB = {"pin": (255, 196, 0), "pin_txt": (20, 20, 20), "home": (255, 255, 255),
            "drone": (0, 220, 255), "trail": (0, 200, 255), "frame": (210, 210, 210),
@@ -533,7 +536,11 @@ def main():
                 jsd = js_joystick.open_first()
                 js_prev = (0, 0, 0)
             js_on = jsd is not None and jsd.get_init()
-            if js_on and mm:
+            if js_on and mm and "interlink" in (jsd.get_name() or "").lower():
+                if IL_ZOOM_AXIS < jsd.get_numaxes():
+                    v = max(-1.0, min(1.0, jsd.get_axis(IL_ZOOM_AXIS)))
+                    mm.span_i = int(round((v + 1.0) / 2.0 * (len(MAP_SPANS_M) - 1)))
+            elif js_on and mm:
                 hy = jsd.get_hat(0)[1] if jsd.get_numhats() else 0
                 cur = (jsd.get_button(DPAD_UP), jsd.get_button(DPAD_DOWN), hy)
                 if (cur[0] and not js_prev[0]) or (cur[2] > 0 and js_prev[2] <= 0):

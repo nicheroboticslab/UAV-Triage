@@ -1013,6 +1013,10 @@ class UAVAutonomousNode(Node):
             return "RETURNING"
         if self.drone_state != DroneState.MANUAL:
             return "AUTONOMOUS"
+        if getattr(self, "operator_hold", False):            # Ben 23 Nov: H switch hold
+            return "HOLD"
+        if getattr(self, "operator_rth", False):             # Ben 23 Nov: operator return home
+            return "RETURNING"
         # Ben 18 Nov: while the operator has control the status always reads "You are
         # flying" (no HOLD label when idle in the control block); an agent hold shows as
         # "Agent is flying - Hold position".
@@ -1034,6 +1038,7 @@ class UAVAutonomousNode(Node):
             "call_set": CALL_SET_ID, "block_ended": self.block_ended, "block_landed": self.block_landed,
             "drone_state": self.drone_state.value, "llm_running": self.llm_running,
             "egle_state": self._egle_state(),
+            "operator_hold": bool(getattr(self, "operator_hold", False)),
             "post_reentry": self.post_signal_loss_reentry,
             "dwell_active": self.dwell_active, "dwell_remaining": round(dr, 1),
             "battery_pct": round(self.battery_pct, 1),
@@ -1247,6 +1252,10 @@ Consider: Is it safe to resume? Is the drift acceptable? Is this a pattern?
         if not self._control_live():
             return False
         if TAU_S is None:
+            return False
+        if getattr(self, "operator_hold", False):            # Ben 23 Nov: H switch = operator hold, agent off
+            return False
+        if getattr(self, "operator_rth", False):             # Ben 23 Nov: operator return home in progress
             return False
         grace = SESSION["block"].get("grace_s")
         grace = TAKEOVER_GRACE_S if grace is None else float(grace)
