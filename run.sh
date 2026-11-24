@@ -48,7 +48,7 @@ read -r X Y W H < <(python3 "$REPO_DIR/tools/displays.py" geom manager) && POS="
 for b in chromium chromium-browser google-chrome google-chrome-stable; do
     if command -v "$b" > /dev/null; then
         PROFILE="$HOME/.cache/uav_manager_profile"; mkdir -p "$PROFILE"
-        ARGS=(--user-data-dir="$PROFILE" --app="$URL" --no-first-run --disable-session-crashed-bubble --noerrdialogs)
+        ARGS=(--user-data-dir="$PROFILE" --kiosk "$URL" --no-first-run --disable-session-crashed-bubble --noerrdialogs)
         [ -n "$POS" ] && ARGS+=(--window-position="$POS" --window-size="$W,$H")
         nohup "$b" "${ARGS[@]}" > /dev/null 2>&1 &
         bash "$REPO_DIR/tools/place_window.sh" "EGLe Study Manager" manager > /dev/null 2>&1 &
@@ -59,7 +59,8 @@ if command -v firefox > /dev/null; then
     if [ -d "$HOME/snap/firefox" ]; then PROFILE="$HOME/snap/firefox/common/uav_manager_profile"
     else PROFILE="$HOME/.cache/uav_manager_profile_ff"; fi
     mkdir -p "$PROFILE"
-    nohup firefox -no-remote -profile "$PROFILE" --new-window "$URL" > /dev/null 2>&1 &
+    # Ben 23 Nov: kiosk = true full screen, no toolbar sliding down at the top (close: Alt+F4)
+    nohup firefox -no-remote -profile "$PROFILE" --kiosk "$URL" > /dev/null 2>&1 &
     bash "$REPO_DIR/tools/place_window.sh" "EGLe Study Manager" manager > /dev/null 2>&1 &
     exit 0
 fi
