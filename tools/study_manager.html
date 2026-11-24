@@ -58,7 +58,7 @@ tr.cur td{background:#1f2c39}
 .f code{flex:1;font:12px var(--mono);color:#c2ccd5;word-break:break-all}
 .f input{width:120px;flex:none}.f input[type=checkbox]{width:auto}
 .help{color:var(--mute);font-size:12px;margin:0 0 8px;max-width:1100px}
-.muted{color:var(--mute)}
+.muted{color:var(--mute)}.small{font-size:12px}
 </style>
 </head>
 <body>
@@ -67,7 +67,8 @@ tr.cur td{background:#1f2c39}
   <span id="run" class="pill">…</span>
   <span id="sess" class="muted"></span>
   <span id="rid" class="muted"></span>
-  <div class="tabs"><button id="tRun" class="on" onclick="tab('run')">Run</button><button id="tSet" onclick="tab('set')">Settings</button></div>
+  <div class="tabs"><button id="tRun" class="on" onclick="tab('run')">Run</button><button id="tSet" onclick="tab('set')">Settings</button>
+    <button class="b stop" style="margin-left:12px" onclick="if(confirm('Exit the study? A running block is stopped (archived, graded) and all study windows close.'))post('/api/exit',{},'sOut')">Exit</button></div>
 </header>
 
 <main id="vRun">
@@ -92,7 +93,23 @@ tr.cur td{background:#1f2c39}
         <button class="b stop" onclick="if(confirm('Stop this run (stop, archive, grade)?'))post('/api/stop',{},'sOut')">Stop</button>
       </div>
       <div class="row" style="margin-top:6px"><button class="b" onclick="post('/api/next',{},'sOut').then(poll)">Next block for this participant</button></div>
+      <div class="row" style="margin-top:10px">
+        <div><label>Controller (next Launch)</label><select id="ctl" onchange="post('/api/controller',{profile:this.value},'sOut')"></select></div>
+      </div>
+      <div class="small muted" id="ctlc"></div>
       <div id="sOut" class="out"></div>
+    </section>
+    <section>
+      <h2>Participant screen</h2>
+      <div class="small muted" id="pstate">–</div>
+      <div class="row" style="flex-wrap:wrap;margin-top:6px">
+        <button class="b" onclick="pm('pre')">Background (A)</button>
+        <button class="b" onclick="pm('block')">Last block</button>
+        <button class="b" onclick="pm('final')">Final (F, G)</button>
+        <button class="b" onclick="pm('waiting')">Waiting</button>
+      </div>
+      <div class="row" style="margin-top:6px"><button class="b" onclick="post('/api/focus',{},'pOut')">Mouse to participant</button><button class="b" onclick="post('/api/q_export',{},'pOut')">Export CSV</button></div>
+      <div id="pOut" class="out"></div>
     </section>
     <section>
       <h2>Tools</h2>
@@ -142,7 +159,7 @@ tr.cur td{background:#1f2c39}
   </div>
 
   <section>
-    <h2>AI decisions <span class="muted" id="decsum" style="text-transform:none;letter-spacing:0"></span></h2>
+    <h2><span id="decTitle">AI decisions</span> <span class="muted" id="decsum" style="text-transform:none;letter-spacing:0"></span></h2>
     <div id="decs"><div class="muted">No decisions in this run yet.</div></div>
   </section>
 </main>
@@ -185,6 +202,10 @@ async function tool(n){$('tOut').textContent='running '+n+' …';const r=await p
   if(r.ok&&/started/.test(r.out||'')){const iv=setInterval(async()=>{const s=await j('/api/job/'+n);
     $('tOut').textContent=(s.log||'')+(s.running?`\n… running ${s.elapsed_s} s`:`\n[finished, exit ${s.rc}]`);
     if(!s.running)clearInterval(iv);},1500);}}
+async function pm(m){if(m!=='waiting'&&!confirm('Change what the participant screen shows?'))return;await post('/api/participant/mode',{mode:m},'pOut');pstate();}
+async function pstate(){try{const s=await j('/api/participant/summary');const d=s.done;
+  const bl=Object.entries(d.blocks).map(([b,k])=>`B${b}${k==='block_noai'?'(no AI)':''}`).join(' ')||'none';
+  $('pstate').innerHTML=`<b>${esc(s.participant)}</b> · showing: <b>${esc(s.mode)}</b><br>done: A ${d.pre?'✓':'–'} · blocks ${esc(bl)} · final ${d.final?'✓':'–'}`;}catch(e){}}
 async function saveNote(){const r=await post('/api/note',{text:$('note').value},'nOut');if(r.ok)$('note').value='';loadNotes();}
 async function loadNotes(){const n=await j('/api/notes');$('notes').innerHTML=n.slice(-8).reverse().map(x=>
   `<div>${esc(x.wall_iso.slice(11))} ${esc(x.flight_time||'')} · ${esc(x.text)}</div>`).join('');}
@@ -196,13 +217,15 @@ async function poll(){let s;try{s=await j('/api/status');}catch(e){$('run').text
   $('bStart').disabled=s.run!=='waiting for START';
   curSess=s.session||{};const b=curSess;
   $('sess').textContent=`Session: ${b.participant||'TEST'}${b.block?' · block '+b.block:''} · set ${b.call_set} · tau ${tauTxt(b.tau_s)} · ${b.condition||''}`;
-  $('rid').textContent=s.run_id?'run '+s.run_id:'';
+  $('rid').textContent=s.run_id?(s.active?'run ':'last run ')+s.run_id:'';
+  $('decTitle').textContent=s.active?'AI decisions':'AI decisions — last run';
   $('bLaunch').disabled=s.stack;
   const d=s.dash||{};$('ft').textContent=d.flight_time||'–';
   $('mode').textContent=(d.egle_state||'–')+(d.llm_running?' · thinking':'');
   pct('bat',d.battery_pct,15,10);pct('cond',d.condition_pct,50,25);
   $('tgt').textContent=d.current_wp||d.llm_wp_name||'–';
-  $('tk').textContent=s.counts.takeovers;$('rc').textContent=s.counts.reclaims;$('nd').textContent=s.counts.ai_decisions;
+  ['tk','rc','nd'].forEach(k=>$(k).textContent='–');
+  if(s.active){$('tk').textContent=s.counts.takeovers;$('rc').textContent=s.counts.reclaims;$('nd').textContent=s.counts.ai_decisions;}
   $('zone').textContent=d.nofly_zone?'INSIDE NO-FLY ZONE: '+d.nofly_zone:'';
   const rep=new Set(s.portal.reported_calls||[]);
   $('calls').innerHTML=(d.spawned_calls||[]).map(c=>`<span class="${rep.has(c)?'rep':''}">${esc(c)}</span>`).join('')||'<span class="muted">–</span>';
@@ -233,7 +256,7 @@ async function loadDisp(){const d=await j('/api/displays');
 async function saveDisp(){const roles={};document.querySelectorAll('[data-role]').forEach(e=>roles[e.dataset.role]=e.value);
   await post('/api/displays',{roles},'dOut');loadDisp();}
 async function loadCfg(){loadDisp();const r=await j('/api/config');cfg=r.config;$('cpath').textContent=r.path;
-  $('cfg').innerHTML=Object.entries(cfg).filter(([k,v])=>k!=='session'&&k!=='displays'&&v&&typeof v==='object'&&!Array.isArray(v)).map(([k,v])=>
+  $('cfg').innerHTML=Object.entries(cfg).filter(([k,v])=>!['session','displays','tasks','spawns'].includes(k)&&v&&typeof v==='object'&&!Array.isArray(v)).map(([k,v])=>
    `<div class="sec section" id="sec_${k}"><section><h3>${k}</h3>${v._help?`<p class="help">${esc(v._help)}</p>`:''}
     ${r.regen[k]?`<p class="help lo">After saving: ${esc(r.regen[k])}</p>`:''}
     <div class="grid">${fields(v,k)}</div>
@@ -254,7 +277,10 @@ async function saveSec(k){const vals=JSON.parse(JSON.stringify(cfg[k]));let err=
   if(err.length){$('out_'+k).textContent='Invalid: '+err.join(', ');$('out_'+k).classList.add('bad');return;}
   const r=await post('/api/config',{section:k,values:vals},'out_'+k);if(r.ok)loadCfg().then(()=>{$('out_'+k).textContent=r.out;});}
 
-loadP();poll();pollDec();loadNotes();
+async function loadCtl(){try{const c=await j('/api/controller');
+  $('ctl').innerHTML=Object.entries(c.options).map(([k,v])=>`<option value="${k}" ${k===c.profile?'selected':''}>${esc(v)}</option>`).join('');
+  $('ctlc').textContent='Connected: '+(c.connected.join(', ')||'none');}catch(e){}}
+loadP();poll();pollDec();loadNotes();pstate();setInterval(pstate,2000);loadCtl();setInterval(async()=>{try{const c=await j('/api/controller');$('ctlc').textContent='Connected: '+(c.connected.join(', ')||'none');}catch(e){}},5000);
 setInterval(poll,1000);setInterval(pollDec,2000);
 </script>
 </body>

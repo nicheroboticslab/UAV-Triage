@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EGLe Participant Screen</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--text:#1c232b;--mute:#5d6875;--line:#d9dde3;--acc:#1f6fbf;--sel:#1f6fbf;--warn:#a65d00}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--text);font:18px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 28px 80px}
+.center{min-height:100vh;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px}
+.center h1{font-size:40px;margin:0 0 12px;font-weight:600}.center p{color:var(--mute);font-size:22px;margin:0}
+h1.t{font-size:28px;margin:0 0 4px}.sub{color:var(--mute);margin:0 0 20px}
+.sec{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 24px;margin-bottom:22px}
+.sec h2{font-size:21px;margin:0 0 4px}.sec .intro{color:var(--mute);margin:0 0 14px;font-size:16px}
+.item{padding:14px 0;border-top:1px solid #eceef1}.item:first-of-type{border-top:none}
+.q{margin-bottom:10px}.q b{color:var(--acc);margin-right:6px}
+.scale{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.scale .anc{font-size:14px;color:var(--mute);width:150px}.scale .anc.r{text-align:right}
+.opt{min-width:56px;height:48px;border:2px solid var(--line);background:#fff;border-radius:8px;font:inherit;cursor:pointer}
+.opt.on{background:var(--sel);border-color:var(--sel);color:#fff;font-weight:600}
+.tlx{display:grid;grid-template-columns:repeat(21,1fr);margin:4px 0 2px}
+.tlx button{height:46px;border:none;border-left:1px solid #b8bec7;background:#fff;cursor:pointer;position:relative}
+.tlx button:nth-child(odd){border-left:2px solid #6c7683}.tlx button:last-child{border-right:2px solid #6c7683}
+.tlx button.on{background:var(--sel)}
+.tlxwrap{border-bottom:2px solid #6c7683;border-top:1px solid #d0d4da}
+.tlxanc{display:flex;justify-content:space-between;font-size:15px;color:var(--mute)}
+.choice{display:flex;gap:10px;flex-wrap:wrap}.choice .opt{padding:0 16px}
+table.yn{border-collapse:collapse;width:100%}table.yn td{padding:6px 4px;border-top:1px solid #eceef1}
+table.yn td:first-child{width:46%}
+input[type=number],input[type=text],textarea{font:inherit;padding:8px 10px;border:2px solid var(--line);border-radius:8px}
+textarea{width:100%;min-height:160px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:12px 28px;display:flex;gap:16px;align-items:center;justify-content:flex-end}
+.bar .msg{color:var(--warn);flex:1}
+.go{background:var(--acc);color:#fff;border:none;border-radius:10px;padding:12px 34px;font:inherit;font-weight:600;cursor:pointer}
+</style>
+</head>
+<body>
+<div id="v"></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let tok=null,ans={},t0=0,warned=false,items=[];
+async function poll(){let s;try{s=await (await fetch('/api/participant/state',{cache:'no-store'})).json();}catch(e){return;}
+  if(s.token===tok)return; tok=s.token;ans={};warned=false;t0=Date.now();render(s);}
+function center(h,p){$('v').innerHTML=`<div class="center"><div><h1>${h}</h1><p>${p}</p></div></div>`;}
+function render(s){
+  if(s.mode==='waiting')return center('Please wait','The researcher will start the next part shortly.');
+  if(s.mode==='thanks')return center('Thank you for taking part','Please let the researcher know you have finished.');
+  const head=s.mode==='pre'?'Before you start':s.mode==='final'?'Final questions':(s.heading||'Questions about the block you just flew');
+  const sub=s.mode==='block'?'Please answer right away. Think only about the block you just flew.':'There are no right or wrong answers. You may skip any question you do not want to answer.';
+  items=[];
+  let h=`<div class="wrap"><h1 class="t">${esc(head)}</h1><p class="sub">${esc(sub)}</p>`;
+  for(const sec of s.sections){h+=`<div class="sec"><h2>${esc(sec.title)}</h2><p class="intro">${esc(sec.intro||'')}</p>`;
+    for(const it of sec.items){h+=`<div class="item">${widget(it)}</div>`;}
+    h+='</div>';}
+  h+=`</div><div class="bar"><span class="msg" id="msg"></span><button class="go" onclick="submit()">Submit</button></div>`;
+  $('v').innerHTML=h;window.scrollTo(0,0);}
+function qline(it){return `<div class="q">${it.label?'<b>'+esc(it.label)+'</b>':''}${esc(it.text)}</div>`;}
+function widget(it){
+  if(it.type==='yesno'){it.rows.forEach(r=>items.push(r[0]));
+    return `<div class="q">${esc(it.text)}</div><table class="yn">`+it.rows.map(([id,t])=>`<tr><td>${esc(t)}</td><td><div class="choice">${it.options.map(o=>`<button class="opt" data-id="${id}" data-v="${esc(o)}" onclick="pick(this)">${esc(o)}</button>`).join('')}</div></td></tr>`).join('')+'</table>';}
+  items.push(it.id);
+  if(it.type==='tlx')return qline(it)+`<div class="tlxwrap"><div class="tlx">${Array.from({length:21},(_,k)=>`<button data-id="${it.id}" data-v="${k*5}" onclick="pick(this)" aria-label="${k*5}"></button>`).join('')}</div></div><div class="tlxanc"><span>${esc(it.lo)}</span><span>${esc(it.hi)}</span></div>`;
+  if(it.type==='scale'){let o='';for(let v=it.min;v<=it.max;v++)o+=`<button class="opt" data-id="${it.id}" data-v="${v}" onclick="pick(this)">${v}</button>`;
+    return qline(it)+`<div class="scale"><span class="anc r">${esc(it.lo)}</span>${o}<span class="anc">${esc(it.hi)}</span></div>`;}
+  if(it.type==='choice')return qline(it)+`<div class="choice">${it.options.map(o=>`<button class="opt" data-id="${it.id}" data-v="${esc(o)}" onclick="pick(this)">${esc(o)}</button>`).join('')}</div>`+(it.other?`<input type="text" id="${it.id}_other" placeholder="Self-describe (optional)" style="margin-top:8px;width:320px" oninput="ans['${it.id}_other']=this.value">`:'');
+  if(it.type==='number')return qline(it)+`<input type="number" min="${it.min}" max="${it.max}" style="width:120px" oninput="ans['${it.id}']=this.value===''?undefined:Number(this.value)">`;
+  if(it.type==='text')return `<textarea oninput="ans['${it.id}']=this.value"></textarea>`;
+  return '';}
+function pick(b){const id=b.dataset.id;document.querySelectorAll(`[data-id="${id}"]`).forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  const v=b.dataset.v;ans[id]=isNaN(Number(v))?v:Number(v);warned=false;$('msg').textContent='';}
+async function submit(){const un=items.filter(i=>ans[i]===undefined||ans[i]==='');
+  const required=un.filter(i=>!/^G1$/.test(i));
+  if(required.length&&!warned){warned=true;$('msg').textContent=`${required.length} question(s) not answered. Press Submit again to continue without them, or answer them first.`;return;}
+  const r=await (await fetch('/api/participant/submit',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({token:tok,answers:ans,unanswered:un,seconds:Math.round((Date.now()-t0)/1000)})})).json();
+  if(!r.ok)$('msg').textContent=r.out||'Could not save - please tell the researcher.';else poll();}
+poll();setInterval(poll,1000);
+</script>
+</body>
+</html>

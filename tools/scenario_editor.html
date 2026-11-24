@@ -42,17 +42,28 @@ canvas{width:100%;background:#0e1216;border-radius:6px}
 <header><h1>EGLe Scenario Editor</h1><span id="cur" class="muted"></span><span id="dirty" class="badge" hidden>unsaved</span></header>
 <div class="wrap">
   <section>
+    <button class="b go" style="width:100%;margin-bottom:12px" onclick="openDesign()">Study design (τ levels, block order, IDs)</button>
     <h2>Call sets</h2>
     <div id="sets"></div>
     <label style="margin-top:12px">New set</label>
     <div class="two"><input id="nsid" placeholder="e.g. F"><select id="ncopy"><option value="">empty</option></select></div>
     <button class="b" style="margin-top:6px;width:100%" onclick="newSet()">Create</button>
+    <h2 style="margin-top:16px">Timing (all sets)</h2>
+    <div class="small muted">Secondary tasks</div>
+    <div class="two"><div><label>First (s)</label><input id="t_start" type="number"></div><div><label>Every (s)</label><input id="t_spacing" type="number"></div></div>
+    <label>Expires after (s)</label><input id="t_expire" type="number">
+    <div class="small muted" style="margin-top:8px">Call arrivals (make_spawns.py defaults)</div>
+    <div class="two"><div><label>Open at start</label><input id="s_n" type="number"></div><div><label>Late window (s)</label><input id="s_win" placeholder="120, 300"></div></div>
+    <label>Received before start (s)</label><input id="s_recv" placeholder="120, 600">
+    <button class="b" style="margin-top:6px;width:100%" onclick="saveTiming()">Save timing</button>
+    <div id="tout" class="out"></div>
     <h2 style="margin-top:16px">Variety (all sets)</h2>
     <div id="summ" class="small"></div>
   </section>
 
   <section id="main">
-    <div class="toolbar">
+    <div id="design" hidden></div>
+    <div class="toolbar" id="toolbar">
       <button class="b" onclick="addCall()">+ Add call</button>
       <button class="b go" onclick="save()">Save set</button>
       <button class="b" onclick="buildWorld()">Build world</button>
@@ -85,7 +96,46 @@ async function post(u,b){return j(u,{method:'POST',headers:{'Content-Type':'appl
 function setDirty(d){dirty=d;$('dirty').hidden=!d;}
 const opt=(arr,v,lab)=>arr.map(x=>`<option value="${esc(x)}" ${x==v?'selected':''}>${esc(lab?lab(x):x)}</option>`).join('');
 
-async function init(){M=await j('/api/meta');await loadSets();const s=await j('/api/sets');if(s.length)openSet(s.find(x=>x.id==='A')?'A':s[0].id);}
+async function loadTiming(){const t=await j('/api/timing');
+  $('t_start').value=t.tasks.start_s??'';$('t_spacing').value=t.tasks.spacing_s??'';$('t_expire').value=t.tasks.expire_s??'';
+  $('s_n').value=t.spawns.n_start??'';$('s_win').value=(t.spawns.window_s||[]).join(', ');$('s_recv').value=(t.spawns.received_before_s||[]).join(', ');}
+async function saveTiming(){const pair=v=>v.split(',').map(x=>Number(x.trim()));
+  const r=await post('/api/timing',{tasks:{start_s:Number($('t_start').value),spacing_s:Number($('t_spacing').value),expire_s:Number($('t_expire').value)},
+    spawns:{n_start:Number($('s_n').value),window_s:pair($('s_win').value),received_before_s:pair($('s_recv').value)}});
+  $('tout').textContent=r.out;$('tout').classList.toggle('bad',!r.ok);}
+// ---------------- study design
+let D=null;
+async function openDesign(){if(dirty&&!confirm('Discard unsaved changes?'))return;setDirty(false);
+  D=await j('/api/design');const sp=D.spec;sid=null;loadSets();$('cur').textContent='Study design';
+  $('toolbar').hidden=true;$('calls').hidden=true;$('out').textContent='';$('design').hidden=false;
+  $('design').innerHTML=`<h2>Study design</h2>
+  <p class="small muted">Generates calls/sequences.json: block order per sequence (Williams design, balanced for carry-over) and the participant → sequence assignment. Baseline stays first. Previous designs (pilot) are kept in the file's history.</p>
+  <div class="two"><div><label>τ levels (s, comma-separated)</label><input id="d_tau" value="${esc((sp.tau_levels_s||[]).join(', '))}"></div>
+   <div><label>Options</label><label><input type="checkbox" style="width:auto" id="d_ctl" ${sp.control?'checked':''}> include control (no AI)</label>
+   <label><input type="checkbox" style="width:auto" id="d_bl" ${sp.baseline_first?'checked':''}> baseline block first, set <input id="d_bls" style="width:120px" value="${esc(sp.baseline_set||'BASELINE')}"></label></div></div>
+  <label>Call sets for the study blocks, one per condition (comma-separated) — available: ${esc(D.sets_available.join(', '))}</label><input id="d_sets" value="${esc((sp.sets||[]).join(', '))}">
+  <div class="two"><div><label>Participant IDs: prefix / first number</label><div class="two"><input id="d_pre" value="${esc(sp.id_prefix||'P')}"><input id="d_start" type="number" value="${sp.id_start||101}"></div></div>
+   <div><label>Number of participants</label><input id="d_cnt" type="number" value="${sp.id_count||25}"></div></div>
+  <div class="toolbar" style="margin-top:10px"><button class="b" onclick="designGo(false)">Preview</button><button class="b go" onclick="designGo(true)">Save design</button></div>
+  <div id="d_out" class="out"></div><div id="d_prev"></div>`;
+  designGo(false);}
+function dspec(){return {tau_levels_s:$('d_tau').value.split(',').map(x=>x.trim()).filter(Boolean).map(Number),control:$('d_ctl').checked,
+  baseline_first:$('d_bl').checked,baseline_set:$('d_bls').value.trim(),sets:$('d_sets').value.split(',').map(x=>x.trim()).filter(Boolean),
+  id_prefix:$('d_pre').value.trim(),id_start:Number($('d_start').value),id_count:Number($('d_cnt').value)};}
+async function designGo(save){if(save&&!confirm('Replace the session sequences and participant assignment?'))return;
+  const r=await post(save?'/api/design':'/api/design/preview',{spec:dspec()});
+  $('d_out').textContent=r.out||r.note||'';$('d_out').classList.toggle('bad',!r.ok);
+  if(save||!r.ok){if(!r.ok)$('d_prev').innerHTML='';if(save&&r.ok){const p=await post('/api/design/preview',{spec:dspec()});show(p);}return;}
+  show(r);}
+function show(r){if(!r.ok)return;const seq=r.sequences,ks=Object.keys(seq);
+  let h='<h2 style="margin-top:12px">Sequences</h2><table><tr><th>Seq</th>'+seq[ks[0]].map(b=>`<th>Block ${b.block}</th>`).join('')+'<th>Participants</th></tr>';
+  const by={};Object.entries(r.assignment).forEach(([p,s])=>(by[s]=by[s]||[]).push(p));
+  ks.forEach(k=>{h+=`<tr><td>${k}</td>`+seq[k].map(b=>`<td>${esc(b.condition)}<br><span class="muted">${esc(b.call_set)}</span></td>`).join('')+`<td class="small">${esc((by[k]||[]).join(' '))}</td></tr>`;});
+  h+='</table><h2 style="margin-top:12px">Condition × call set (times paired)</h2>';
+  const sets=[...new Set(Object.values(r.pairing).flatMap(o=>Object.keys(o)))].sort();
+  h+='<table><tr><th></th>'+sets.map(x=>`<th>${esc(x)}</th>`).join('')+'</tr>'+Object.entries(r.pairing).map(([c,o])=>`<tr><td>${esc(c)}</td>`+sets.map(x=>`<td>${o[x]||''}</td>`).join('')+'</tr>').join('')+'</table>';
+  $('d_prev').innerHTML=h;}
+async function init(){M=await j('/api/meta');loadTiming();await loadSets();const s=await j('/api/sets');if(s.length)openSet(s.find(x=>x.id==='A')?'A':s[0].id);}
 async function loadSets(){const s=await j('/api/sets');
   $('sets').innerHTML=s.map(x=>`<div class="set ${x.id===sid?'on':''}" onclick="openSet('${x.id}')"><span>${x.id} <span class="muted small">${x.n} calls</span></span>
    <span class="badge ${x.warnings?'':'ok'}">${x.warnings?x.warnings+' ⚠':'ok'}</span></div>`).join('');
@@ -94,6 +144,7 @@ async function loadSets(){const s=await j('/api/sets');
   $('summ').innerHTML='<table><tr><th>Set</th><th>Depth · motion · worst · priority · type</th></tr>'+sm.map(r=>
    `<tr><td>${r.id}</td><td>${esc(f(r.depth))}<br>${esc(f(r.motion))}<br>${esc(f(r.worst))}<br>${esc(f(r.priority))}<br><span class="muted">${esc(f(r.type))}</span></td></tr>`).join('')+'</table>';}
 async function openSet(id){if(dirty&&!confirm('Discard unsaved changes?'))return;
+  $('design').hidden=true;$('toolbar').hidden=false;$('calls').hidden=false;
   S=await j('/api/set/'+id);sid=id;sel=0;setDirty(false);$('cur').textContent='Set '+id;$('out').textContent='';render();loadSets();}
 
 function tplLabel(k){const t=M.templates[k];return `${k} · ${t[0]} — ${t[1]}`;}

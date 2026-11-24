@@ -45,8 +45,12 @@ sys.path.insert(0, PKG)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import study_config  # noqa: E402
 import display_info  # noqa: E402
+import questionnaire  # noqa: E402
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "study_manager.html")
+PPAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "participant.html")
+SPAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "standby.html")
+PMODE = "/tmp/uav_participant_mode.json"      # what the participant screen shows (set by the manager)
 DASH_STATE = os.environ.get("UAV_DASH_STATE", "/tmp/uav_dashboard_state.json")
 PORTAL_STATE = os.environ.get("UAV_PORTAL_STATE", "/tmp/uav_portal_state.json")
 SEQ = os.path.join(REPO, "calls", "sequences.json")
@@ -57,6 +61,7 @@ NOTES = os.path.join(DATASET, "manager_notes.jsonl")
 PORT = int(sys.argv[sys.argv.index("--port") + 1]) if "--port" in sys.argv else 8770
 
 # Fixed tools: name -> (argv, background?). Nothing else can be run from the page.
+CHECK_BUILD = "tools/check_build.py"
 TOOLS = {
     "displays":     (["python3", "tools/displays.py"], False),
     "spawns_check": (["python3", "tools/make_spawns.py", "--check"], False),
@@ -131,7 +136,12 @@ def status():
     stack = stack_running()
     if stack and run in ("no run", "stale") and not os.path.exists(START_FILE):
         run = "waiting for START"
-    return {"run": run, "stack": stack, "state_age_s": None if age is None else round(age, 1), "run_id": rid,
+    # Ben 23 Nov: no active run -> show nothing from the last run in the live panels
+    active = stack or run in ("live", "block ended")
+    if not active:
+        run = "no run"
+        dash, ev = {}, []
+    return {"run": run, "stack": stack, "active": active, "state_age_s": None if age is None else round(age, 1), "run_id": rid,
             "session": sess, "dash": {k: dash.get(k) for k in (
                 "flight_time", "egle_state", "drone_state", "llm_running", "battery_pct", "condition_pct",
                 "nofly_zone", "battery_low", "battery_crit", "current_wp", "current_intent", "llm_wp_name",
@@ -140,7 +150,7 @@ def status():
             "portal": {"pending_tasks": port.get("pending_tasks", []), "reported_calls": port.get("reported_calls", []),
                        "editing": port.get("editing"), "focus": port.get("focus")},
             "counts": {"takeovers": takeovers, "reclaims": reclaims, "ai_decisions": decisions},
-            "tasks": task_status(rid), "jobs": {k: job_info(k) for k in list(_jobs)}}
+            "tasks": task_status(rid) if active else [], "jobs": {k: job_info(k) for k in list(_jobs)}}
 
 
 def task_status(rid):
@@ -177,6 +187,103 @@ def decisions(rid, limit=60):
     return out
 
 
+# ---------------------------------------------------------------- participant screen (Ben 24 Nov)
+# Modes: waiting (rest screen), pre (Section A), block (questionnaire for one block: B always;
+# C-E only if the AI took over), final (F, G), thanks. The participant page polls /api/participant/state.
+_pm_lock = threading.Lock()
+
+
+def pmode_get():
+    return read_json(PMODE, None) or {"mode": "waiting", "token": 0}
+
+
+def pmode_set(mode, **ctx):
+    with _pm_lock:
+        d = {"mode": mode, "token": int(time.time() * 1000), **ctx}
+        with open(PMODE + ".tmp", "w") as f:
+            json.dump(d, f)
+        os.replace(PMODE + ".tmp", PMODE)
+    if mode in ("pre", "block", "final"):        # questionnaire on screen: give the participant the mouse
+        threading.Thread(target=focus_participant, args=("EGLe Participant Screen",), daemon=True).start()
+    return d
+
+
+def _block_ctx(rid=None):
+    b = (study_config.load().get("session") or {}).get("block", {}) or {}
+    rid = rid or run_id_of(read_json(DASH_STATE, {}) or {})
+    ai = questionnaire.ai_took_over(rid)
+    return {"participant": b.get("participant") or "TEST", "block": b.get("block"), "condition": b.get("condition"),
+            "tau_s": b.get("tau_s"), "call_set": b.get("call_set"), "run_id": rid, "ai_took_over": ai,
+            "kind": "block_ai" if ai else "block_noai"}
+
+
+def participant_state():
+    m = pmode_get()
+    out = dict(m)
+    if m["mode"] == "pre":
+        out["sections"] = questionnaire.page("pre")
+    elif m["mode"] == "block":
+        out["sections"] = questionnaire.page(m.get("kind", "block_ai"))
+        n = len((read_json(SEQ, {}) or {}).get("sequences", {}).get(str(_seq_of(m.get("participant"))), []))
+        out["heading"] = (f"Block {m.get('block')} of {n}" if m.get("block") and n else "Questions about the block you just flew")
+    elif m["mode"] == "final":
+        out["sections"] = questionnaire.page("final")
+    return out
+
+
+def _seq_of(pid):
+    return ((read_json(SEQ, {}) or {}).get("participant_assignment") or {}).get(pid)
+
+
+def participant_mode(body):
+    mode = body.get("mode")
+    b = (study_config.load().get("session") or {}).get("block", {}) or {}
+    pid = b.get("participant") or "TEST"
+    if mode == "block":
+        return {"ok": True, "out": "Participant screen: questionnaire for the last block.", "state": pmode_set("block", **_block_ctx())}
+    if mode in ("pre", "final", "waiting", "thanks"):
+        return {"ok": True, "out": f"Participant screen: {mode}.", "state": pmode_set(mode, participant=pid)}
+    return {"ok": False, "out": f"unknown mode {mode}"}
+
+
+def participant_submit(body):
+    m = pmode_get()
+    if body.get("token") != m.get("token"):
+        return {"ok": False, "out": "This page was replaced by the researcher; answers not saved."}
+    kind = {"pre": "pre", "final": "final"}.get(m["mode"], m.get("kind"))
+    rec = {k: m.get(k) for k in ("participant", "block", "condition", "tau_s", "call_set", "run_id", "ai_took_over")}
+    rec.update({"kind": kind, "answers": body.get("answers") or {}, "seconds": body.get("seconds"),
+                "unanswered": body.get("unanswered", [])})
+    questionnaire.save(rec)
+    pmode_set("thanks" if m["mode"] == "final" else "waiting", participant=m.get("participant"))
+    return {"ok": True}
+
+
+def participant_summary():
+    b = (study_config.load().get("session") or {}).get("block", {}) or {}
+    pid = b.get("participant") or "TEST"
+    return {"participant": pid, "mode": pmode_get().get("mode"), "done": questionnaire.done(pid)}
+
+
+_was_active = [None]
+
+
+def _watch():
+    """Run ended (active -> inactive): show that block's questionnaire on the participant screen."""
+    while True:
+        try:
+            st = status()
+            act, rid = st["active"], st["run_id"]
+            if _was_active[0] is True and not act and rid:
+                pmode_set("block", **_block_ctx(rid))
+            elif _was_active[0] is False and act:
+                pmode_set("waiting", participant=(st["session"] or {}).get("participant") or "TEST")
+            _was_active[0] = act
+        except Exception:
+            pass
+        time.sleep(1.0)
+
+
 # ---------------------------------------------------------------- session
 def participants():
     d = read_json(SEQ, {}) or {}
@@ -205,11 +312,81 @@ def run(argv, timeout=120):
         return {"ok": False, "out": str(e)}
 
 
-def stack_running():
+# ---------------------------------------------------------------- pointer / controller / exit (Ben 24 Nov)
+def focus_participant(title):
+    """Put the mouse pointer in the middle of the participant monitor and raise the window
+    with this title, so the participant can use mouse and keyboard straight away
+    (X11 has one shared pointer). Needs xdotool (sudo apt install xdotool); wmctrl optional."""
     try:
-        return subprocess.run(["pgrep", "-f", "python3 .*autonomous_uav_stage5.py"], capture_output=True).returncode == 0
+        g = subprocess.run(["python3", os.path.join(REPO, "tools", "displays.py"), "geom", "portal"],
+                           capture_output=True, text=True, timeout=5).stdout.split()
+        x, y, w, h = (int(v) for v in g[:4])
     except Exception:
-        return False
+        return "participant monitor not found"
+    msg = []
+    if shutil.which("wmctrl"):
+        subprocess.run(["wmctrl", "-a", title], capture_output=True)
+    if shutil.which("xdotool"):
+        subprocess.run(["xdotool", "mousemove", str(x + w // 2), str(y + h // 2)], capture_output=True)
+        if not shutil.which("wmctrl"):
+            subprocess.run(["xdotool", "search", "--name", title, "windowactivate"], capture_output=True)
+    else:
+        msg.append("xdotool missing: sudo apt install xdotool")
+    return "; ".join(msg) or "pointer moved to the participant monitor"
+
+
+CONTROLLERS = {"auto": "Auto (InterLink if plugged in, else Xbox)", "interlink": "Spektrum InterLink DX",
+               "xbox": "Xbox", "xbox_legacy": "Xbox (legacy code, with Back-hold stop)"}
+
+
+def controllers_get():
+    found = []
+    try:
+        for blk in open("/proc/bus/input/devices").read().split("\n\n"):
+            if "js" in blk:
+                m = re.search(r'N: Name="([^"]+)"', blk)
+                if m:
+                    found.append(m.group(1))
+    except Exception:
+        pass
+    prof = (study_config.load().get("controls") or {}).get("profile", "auto")
+    return {"profile": prof, "options": CONTROLLERS, "connected": found}
+
+
+def controllers_set(body):
+    p = body.get("profile")
+    if p not in CONTROLLERS:
+        return {"ok": False, "out": f"unknown profile {p}"}
+    cfg = study_config.load()
+    cfg.setdefault("controls", {})["profile"] = p
+    study_config.save(cfg)
+    return {"ok": True, "out": f"Controller: {CONTROLLERS[p]}. Applies at the next Launch."}
+
+
+def exit_all():
+    """Exit button: stop a running session cleanly, then close every study window and the manager."""
+    script = (f'sleep 1; if pgrep -f "python3 .*autonomous_uav_stage5.py" > /dev/null; then bash "{REPO}/tools/stop_session.sh"; fi; '
+              'pkill -f "uav_participant_profile|uav_standby_profile|uav_manager_profile|scenario_editor.py|uav_editor_profile"; '
+              'sleep 1; pkill -f "tools/study_manager.py"')
+    subprocess.Popen(["bash", "-c", script], cwd=REPO, start_new_session=True,
+                     stdout=open(os.path.join(LOG_DIR, "manager_exit.log"), "w"), stderr=subprocess.STDOUT)
+    return {"ok": True, "out": "Closing the study (run stopped first if one was active)."}
+
+
+def stack_running():
+    """Is the pilot script running? Reads /proc directly (Ben 23 Nov: pgrep -f matched a
+    second, concurrent pgrep whose own command line contained the pattern -> status flicker)."""
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            with open(f"/proc/{d}/cmdline", "rb") as f:
+                argv = f.read().split(b"\0")
+        except Exception:
+            continue
+        if argv and b"python" in os.path.basename(argv[0]) and any(a.endswith(b"autonomous_uav_stage5.py") for a in argv[1:]):
+            return True
+    return False
 
 
 def start():
@@ -218,7 +395,8 @@ def start():
     if os.path.exists(START_FILE):
         return {"ok": False, "out": "Already started."}
     open(START_FILE, "a").close()
-    return {"ok": True, "out": "START sent: the drone arms and takes off."}
+    f = focus_participant("EGLe Operator Station")
+    return {"ok": True, "out": f"START sent: the drone arms and takes off. ({f})"}
 
 
 def next_block():
@@ -360,7 +538,7 @@ def _merge(old, new):
 def save_section(body):
     name = body.get("section")
     cfg = study_config.load()
-    if name in ("session", "displays") or name not in cfg or not isinstance(cfg[name], dict):
+    if name in ("session", "displays", "tasks", "spawns") or name not in cfg or not isinstance(cfg[name], dict):
         return {"ok": False, "out": f"section {name!r} cannot be edited here"}
     errs = _check(cfg[name], body.get("values"), loose=(name == "displays"))
     if errs:
@@ -413,16 +591,31 @@ class H(BaseHTTPRequestHandler):
             if p in ("/", "/index.html"):
                 with open(PAGE, "rb") as f:
                     return self._send(f.read(), ctype="text/html; charset=utf-8")
+            if p == "/participant":
+                with open(PPAGE, "rb") as f:
+                    return self._send(f.read(), ctype="text/html; charset=utf-8")
+            if p == "/standby":
+                with open(SPAGE, "rb") as f:
+                    return self._send(f.read(), ctype="text/html; charset=utf-8")
+            if p == "/api/participant/state":
+                return self._send(participant_state())
+            if p == "/api/participant/summary":
+                return self._send(participant_summary())
+            if p == "/api/standby":
+                st = status()
+                return self._send({"active": st["active"], "run": st["run"]})
             if p == "/api/status":
                 return self._send(status())
             if p == "/api/decisions":
-                return self._send(decisions(status()["run_id"]))
+                return self._send(decisions(run_id_of(read_json(DASH_STATE, {}) or {})))
             if p == "/api/participants":
                 return self._send(participants())
             if p == "/api/config":
                 return self._send({"config": study_config.load(), "regen": REGEN, "path": study_config.PATH})
             if p == "/api/displays":
                 return self._send(displays_get())
+            if p == "/api/controller":
+                return self._send(controllers_get())
             if p == "/api/notes":
                 return self._send(notes())
             m = re.match(r"^/api/job/(\w+)$", p)
@@ -441,6 +634,19 @@ class H(BaseHTTPRequestHandler):
                 return self._send(session_set(body))
             if p == "/api/launch":
                 return self._send(launch())
+            if p == "/api/controller":
+                return self._send(controllers_set(body))
+            if p == "/api/exit":
+                return self._send(exit_all())
+            if p == "/api/focus":
+                return self._send({"ok": True, "out": focus_participant("EGLe Participant Screen")})
+            if p == "/api/participant/mode":
+                return self._send(participant_mode(body))
+            if p == "/api/participant/submit":
+                return self._send(participant_submit(body))
+            if p == "/api/q_export":
+                fb, fp, nb, npp = questionnaire.export()
+                return self._send({"ok": True, "out": f"{nb} block rows -> {fb}\n{npp} participants -> {fp}"})
             if p == "/api/start":
                 return self._send(start())
             if p == "/api/next":
@@ -464,6 +670,7 @@ class H(BaseHTTPRequestHandler):
 
 def main():
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
+    threading.Thread(target=_watch, daemon=True).start()
     print(f"[manager] study manager on http://127.0.0.1:{PORT}/  (repo {REPO}, data {DATASET})")
     try:
         srv.serve_forever()

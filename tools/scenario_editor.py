@@ -79,6 +79,41 @@ PRIO = ["P1", "P2", "P3", "P4"]
 
 _jobs = {}
 _lock = threading.Lock()
+sys.path.insert(0, os.path.join(REPO, "ros_ws", "src", "uav_control", "uav_control"))
+try:
+    import study_config
+except Exception:
+    study_config = None
+TIMING = {"tasks": ["start_s", "spacing_s", "expire_s"], "spawns": ["n_start", "window_s", "received_before_s"]}
+
+
+def timing_get():
+    cfg = study_config.load() if study_config else {}
+    return {k: {f: (cfg.get(k) or {}).get(f) for f in fs} for k, fs in TIMING.items()}
+
+
+def timing_set(body):
+    """Ben 24 Nov: secondary-task and call-arrival timing live in the scenario editor
+    (study.json sections tasks / spawns), not in the study manager's settings."""
+    if not study_config:
+        return {"ok": False, "out": "study_config not found"}
+    cfg = study_config.load()
+    for k, fs in TIMING.items():
+        for f in fs:
+            v = (body.get(k) or {}).get(f)
+            old = (cfg.get(k) or {}).get(f)
+            if v is None:
+                continue
+            if isinstance(old, list):
+                if not (isinstance(v, list) and len(v) == len(old) and all(isinstance(x, (int, float)) for x in v)):
+                    return {"ok": False, "out": f"{k}.{f}: two numbers"}
+            elif not isinstance(v, (int, float)):
+                return {"ok": False, "out": f"{k}.{f}: a number"}
+            cfg.setdefault(k, {})[f] = v
+    backup(study_config.PATH)
+    study_config.save(cfg)
+    return {"ok": True, "out": "Saved. Secondary tasks: press Build world for each set (it re-runs make_tasks.py). "
+                               "Call arrivals are set per call in each set; spawns settings only feed make_spawns.py."}
 
 
 def rj(p, d=None):
@@ -315,6 +350,144 @@ def summary():
     return rows
 
 
+# ---------------------------------------------------------------- study design (Ben 24 Nov)
+SEQ = os.path.join(REPO, "calls", "sequences.json")
+
+
+def _fmt(v):
+    return str(int(v)) if float(v).is_integer() else str(v)
+
+
+def williams(n):
+    """Williams design: rows = sequences, values = condition index per block position.
+    n even -> n rows; n odd -> 2n rows (each row and its mirror). Balanced for first-order carry-over."""
+    first, lo, hi = [0], 1, n - 1
+    while len(first) < n:
+        first.append(lo); lo += 1
+        if len(first) < n:
+            first.append(hi); hi -= 1
+    rows = [[(c + i) % n for c in first] for i in range(n)]
+    if n % 2:
+        rows += [list(reversed(r)) for r in rows]
+    return rows
+
+
+def set_square(W):
+    """Call-set order per sequence: the Williams square's rows in another order, chosen so that
+    condition x call-set pairings are spread as evenly as possible (deterministic search).
+    Each set then appears once per sequence and equally often in each block position."""
+    import itertools
+    import random
+    from collections import Counter
+    m = len(W)
+
+    def score(perm):
+        c = Counter((W[i][j], W[perm[i]][j]) for i in range(m) for j in range(len(W[0])))
+        return (max(c.values()), -len(c))
+    if m <= 8:
+        cands = itertools.permutations(range(m))
+    else:
+        rnd = random.Random(24)
+        cands = (rnd.sample(range(m), m) for _ in range(20000))
+    best = min(cands, key=score)
+    return [W[best[i]] for i in range(m)]
+
+
+def design_get():
+    d = rj(SEQ, {}) or {}
+    spec = d.get("design")
+    if not spec:                                   # derive from the current file
+        rows = (d.get("sequences") or {}).get("1", [])
+        taus = sorted({r["tau_s"] for q in (d.get("sequences") or {}).values() for r in q if r.get("tau_s") is not None})
+        study = [r for r in rows if r.get("condition") != "baseline"]
+        spec = {"tau_levels_s": taus, "control": any(r.get("condition") == "control" for r in rows),
+                "baseline_first": any(r.get("condition") == "baseline" for r in rows), "baseline_set": "BASELINE",
+                "sets": [r["call_set"] for r in study], "id_prefix": "P", "id_start": 101, "id_count": 25}
+    return {"spec": spec, "current": {"sequences": d.get("sequences", {}), "assignment": d.get("participant_assignment", {})},
+            "sets_available": [os.path.basename(p)[:-5] for p in sorted(glob.glob(os.path.join(SETS, "*.json")))]}
+
+
+def design_make(spec):
+    taus = [float(t) for t in spec.get("tau_levels_s", [])]
+    if not taus or len(set(taus)) != len(taus) or min(taus) <= 0:
+        raise ValueError("tau levels: distinct positive numbers")
+    conds = [("tau_" + _fmt(t), t) for t in sorted(taus)] + ([("control", None)] if spec.get("control") else [])
+    n = len(conds)
+    sets = [str(x).strip() for x in spec.get("sets", []) if str(x).strip()]
+    have = {os.path.basename(p)[:-5] for p in glob.glob(os.path.join(SETS, "*.json"))}
+    if len(sets) != n:
+        raise ValueError(f"{n} study conditions need {n} call sets (one per study block); {len(sets)} given")
+    if len(set(sets)) != n:
+        raise ValueError("call sets must all differ")
+    miss = [x for x in sets + ([spec.get("baseline_set", "BASELINE")] if spec.get("baseline_first") else []) if x not in have]
+    if miss:
+        raise ValueError("call sets not found (create them first): " + ", ".join(miss))
+    W = williams(n)
+    L = set_square(W)
+    seqs, pairs = {}, {}
+    for i, row in enumerate(W):
+        blocks = []
+        if spec.get("baseline_first"):
+            blocks.append({"block": 1, "condition": "baseline", "tau_s": None, "call_set": spec.get("baseline_set", "BASELINE")})
+        for j, ci in enumerate(row):
+            name, tau = conds[ci]
+            cs = sets[L[i][j]]                      # call sets: a second, row-shuffled Williams square
+            blocks.append({"block": len(blocks) + 1, "condition": name, "tau_s": tau, "call_set": cs})
+            pairs.setdefault(name, {}).setdefault(cs, 0)
+            pairs[name][cs] += 1
+        seqs[str(i + 1)] = blocks
+    start, count = int(spec.get("id_start", 101)), int(spec.get("id_count", 25))
+    width = max(2, len(str(start)))
+    ids = [f"{spec.get('id_prefix', 'P')}{k:0{width}d}" for k in range(start, start + count)]
+    assign = {pid: (k % len(W)) + 1 for k, pid in enumerate(ids)}
+    per_seq = {s: sum(1 for v in assign.values() if v == int(s)) for s in seqs}
+    return {"sequences": seqs, "assignment": assign, "pairing": pairs, "per_sequence": per_seq,
+            "n_conditions": n, "n_sequences": len(W),
+            "note": (f"Williams design, {n} conditions -> {len(W)} sequences (balanced for first-order carry-over). "
+                     f"Each call set appears once per sequence and equally often in each block position; condition x set pairings spread as evenly as possible (max {max(max(v.values()) for v in pairs.values())} per pair). "
+                     + (f"{count} participants is not a multiple of {len(W)}: sequences get "
+                        f"{min(per_seq.values())}-{max(per_seq.values())} participants." if count % len(W) else
+                        f"{count} participants = {count // len(W)} per sequence."))}
+
+
+def design_preview(body):
+    try:
+        return {"ok": True, **design_make(body.get("spec") or {})}
+    except Exception as e:
+        return {"ok": False, "out": str(e)}
+
+
+def design_save(body):
+    spec = body.get("spec") or {}
+    try:
+        m = design_make(spec)
+    except Exception as e:
+        return {"ok": False, "out": str(e)}
+    d = rj(SEQ, {}) or {}
+    backup(SEQ)
+    hist = d.get("history", [])
+    hist.append({"replaced": f"{datetime.now():%Y-%m-%d %H:%M}", "version": d.get("version"),
+                 "sequences": d.get("sequences"), "participant_assignment": d.get("participant_assignment")})
+    d.update({"version": f"editor {datetime.now():%Y-%m-%d %H:%M}", "design": spec, "sequences": m["sequences"],
+              "participant_assignment": m["assignment"], "history": hist})
+    d["_help"] = ("Session sequences and participant assignment, generated by the scenario editor's Study design "
+                  "page (tools/scenario_editor.py): " + m["note"] + " Earlier designs (pilot P01-P25) are kept "
+                  "under 'history'. Used by tools/session_setup.py and the study manager.")
+    wj(SEQ, d)
+    if study_config:
+        cfg = study_config.load()
+        sess = cfg.setdefault("session", {})
+        sess["tau_levels_s"] = sorted(float(t) if not float(t).is_integer() else int(t) for t in spec["tau_levels_s"])
+        backup(study_config.PATH)
+        study_config.save(cfg)
+        try:
+            study_config.sync()
+        except Exception:
+            pass
+    return {"ok": True, "out": "Saved calls/sequences.json (" + m["note"] + ") and study.json tau_levels_s. "
+                               "Restart the study manager to see the new participant list."}
+
+
 def build(sid):
     if not re.fullmatch(r"[A-Za-z0-9_]+", sid):
         return {"ok": False, "out": "bad set id"}
@@ -379,6 +552,10 @@ class H(BaseHTTPRequestHandler):
                 return self._send(summary())
             if p == "/api/build":
                 return self._send(build_status())
+            if p == "/api/timing":
+                return self._send(timing_get())
+            if p == "/api/design":
+                return self._send(design_get())
             m = re.match(r"^/api/set/(\w+)$", p)
             if m:
                 return self._send(get_set(m.group(1)))
@@ -402,6 +579,12 @@ class H(BaseHTTPRequestHandler):
                 return self._send(add_location(body))
             if p == "/api/build":
                 return self._send(build(str(body.get("set_id"))))
+            if p == "/api/timing":
+                return self._send(timing_set(body))
+            if p == "/api/design/preview":
+                return self._send(design_preview(body))
+            if p == "/api/design":
+                return self._send(design_save(body))
             self._send({"error": "not found"}, 404)
         except Exception as e:
             self._send({"ok": False, "out": f"server error: {e}"}, 500)
