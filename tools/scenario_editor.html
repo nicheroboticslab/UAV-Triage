@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EGLe Scenario Editor</title>
+<style>
+:root{--bg:#11151a;--panel:#1a2027;--line:#2b333d;--text:#e4e8ec;--mute:#8b96a3;--acc:#5aa7e6;--ok:#4cc28a;--warn:#e6b14c;--bad:#e5645a;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;gap:14px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line);background:#0c0f13;position:sticky;top:0;z-index:3}
+header h1{font-size:15px;margin:0}
+.wrap{display:grid;grid-template-columns:250px 1fr 420px;gap:12px;padding:12px;height:calc(100vh - 47px)}
+section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;min-height:0}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:0 0 8px}
+select,input,textarea{background:#0e1216;color:var(--text);border:1px solid var(--line);border-radius:5px;padding:4px 6px;font:inherit;width:100%}
+textarea{resize:vertical;min-height:40px}
+label{display:block;color:var(--mute);font-size:11px;margin:4px 0 1px;text-transform:uppercase;letter-spacing:.05em}
+button.b{background:#243140;color:var(--text);border:1px solid #34475c;border-radius:5px;padding:5px 10px;cursor:pointer;font:inherit}
+button.b:hover{border-color:var(--acc)}button.go{background:#1d4a33;border-color:#2c7150}button.del{background:#3a2221;border-color:#5f302d}
+.set{display:flex;justify-content:space-between;padding:6px 8px;border-radius:5px;cursor:pointer}
+.set:hover{background:#222a33}.set.on{background:#24364a}
+.badge{font-size:11px;padding:0 7px;border-radius:8px;background:#5a4718}.badge.ok{background:#1d4a33}
+.call{border:1px solid var(--line);border-radius:8px;margin-bottom:12px;background:#151a20}
+.call.sel{border-color:var(--acc)}
+.ch{display:flex;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer}
+.ch b{font-size:16px;min-width:34px}
+.cb{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:10px}
+.cb fieldset{border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin:0;min-width:0}
+.cb legend{color:var(--acc);font-size:12px;padding:0 4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.warn{color:var(--warn);font-size:12px;padding:0 10px 8px}.warn div::before{content:"⚠ "}
+.muted{color:var(--mute)}.small{font-size:12px}
+.out{white-space:pre-wrap;font:12px/1.35 var(--mono);background:#0b0e11;border-radius:5px;padding:6px 8px;margin-top:8px;max-height:220px;overflow:auto}
+.out:empty{display:none}.bad{color:#f3a59e}
+table{border-collapse:collapse;width:100%;font-size:12px}td,th{padding:2px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+canvas{width:100%;background:#0e1216;border-radius:6px}
+.toolbar{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<header><h1>EGLe Scenario Editor</h1><span id="cur" class="muted"></span><span id="dirty" class="badge" hidden>unsaved</span></header>
+<div class="wrap">
+  <section>
+    <h2>Call sets</h2>
+    <div id="sets"></div>
+    <label style="margin-top:12px">New set</label>
+    <div class="two"><input id="nsid" placeholder="e.g. F"><select id="ncopy"><option value="">empty</option></select></div>
+    <button class="b" style="margin-top:6px;width:100%" onclick="newSet()">Create</button>
+    <h2 style="margin-top:16px">Variety (all sets)</h2>
+    <div id="summ" class="small"></div>
+  </section>
+
+  <section id="main">
+    <div class="toolbar">
+      <button class="b" onclick="addCall()">+ Add call</button>
+      <button class="b go" onclick="save()">Save set</button>
+      <button class="b" onclick="buildWorld()">Build world</button>
+      <span class="muted small" style="align-self:center">Labels C1… are re-assigned by arrival time on save. Build the world after saving.</span>
+    </div>
+    <div id="out" class="out"></div>
+    <div id="calls"></div>
+  </section>
+
+  <section>
+    <h2>Map</h2>
+    <canvas id="map" width="800" height="800"></canvas>
+    <div class="small muted">● call of this set (selected = blue) · · pool location · ■ home. Click a pool point to put the selected call there.</div>
+    <h2 style="margin-top:12px">New location</h2>
+    <div class="two"><input id="nlat" placeholder="lat"><input id="nlon" placeholder="lon"></div>
+    <input id="nlab" placeholder="label (place name)" style="margin-top:6px">
+    <button class="b" style="margin-top:6px;width:100%" onclick="addLoc()">Add to pool</button>
+    <div id="lout" class="out"></div>
+    <h2 style="margin-top:12px">Build log</h2>
+    <div id="blog" class="out"></div>
+  </section>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let M={},S=null,sid=null,sel=0,dirty=false;
+async function j(u,o){return (await fetch(u,o)).json();}
+async function post(u,b){return j(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});}
+function setDirty(d){dirty=d;$('dirty').hidden=!d;}
+const opt=(arr,v,lab)=>arr.map(x=>`<option value="${esc(x)}" ${x==v?'selected':''}>${esc(lab?lab(x):x)}</option>`).join('');
+
+async function init(){M=await j('/api/meta');await loadSets();const s=await j('/api/sets');if(s.length)openSet(s.find(x=>x.id==='A')?'A':s[0].id);}
+async function loadSets(){const s=await j('/api/sets');
+  $('sets').innerHTML=s.map(x=>`<div class="set ${x.id===sid?'on':''}" onclick="openSet('${x.id}')"><span>${x.id} <span class="muted small">${x.n} calls</span></span>
+   <span class="badge ${x.warnings?'':'ok'}">${x.warnings?x.warnings+' ⚠':'ok'}</span></div>`).join('');
+  $('ncopy').innerHTML='<option value="">empty</option>'+s.map(x=>`<option>${x.id}</option>`).join('');
+  const sm=await j('/api/summary');const f=o=>Object.entries(o).map(([k,v])=>`${k} ${v}`).join(', ');
+  $('summ').innerHTML='<table><tr><th>Set</th><th>Depth · motion · worst · priority · type</th></tr>'+sm.map(r=>
+   `<tr><td>${r.id}</td><td>${esc(f(r.depth))}<br>${esc(f(r.motion))}<br>${esc(f(r.worst))}<br>${esc(f(r.priority))}<br><span class="muted">${esc(f(r.type))}</span></td></tr>`).join('')+'</table>';}
+async function openSet(id){if(dirty&&!confirm('Discard unsaved changes?'))return;
+  S=await j('/api/set/'+id);sid=id;sel=0;setDirty(false);$('cur').textContent='Set '+id;$('out').textContent='';render();loadSets();}
+
+function tplLabel(k){const t=M.templates[k];return `${k} · ${t[0]} — ${t[1]}`;}
+function render(){
+  $('calls').innerHTML=S.calls.map((c,i)=>{const t=c.truth||{},co=c.condition||{};const loc=M.locations.find(l=>l.id===c.location);
+   const late=(c.spawn_s||0)>0;const wl=c._warnings||[];
+   return `<div class="call ${i===sel?'sel':''}" id="call${i}">
+   <div class="ch" onclick="pick(${i})"><b>${esc(c.call_id||'new')}</b><span>${esc(c.scenario_code)} · ${esc(loc?loc.label:c.location)}</span>
+    <span class="muted small">${late?'arrives at '+c.spawn_s+' s':'open at start'} · answer ${esc(t.priority)}</span>
+    <span style="margin-left:auto" class="badge ${wl.length?'':'ok'}">${wl.length?wl.length+' ⚠':'ok'}</span></div>
+   <div class="cb">
+    <fieldset><legend>Scene</legend>
+     <label>Template (what is there)</label><select data-i="${i}" data-k="scenario_code">${opt(Object.keys(M.templates),c.scenario_code,tplLabel)}</select>
+     <div class="two"><div><label>People</label><input type="number" min="0" max="12" data-i="${i}" data-k="truth.people" value="${t.people??0}"></div>
+      <div><label>Worst condition</label><select data-i="${i}" data-k="condition.worst">${opt(M.worst,co.worst)}</select></div></div>
+     <div class="two"><div><label>Water level</label><select data-i="${i}" data-k="truth.depth">${opt(M.depths,t.depth||'none')}</select></div>
+      <div><label>Motion</label><select data-i="${i}" data-k="truth.water_motion">${opt(['None','Standing','Flowing'],t.water_motion||'None')}</select></div></div>
+     <label><input type="checkbox" style="width:auto" data-i="${i}" data-k="condition.in_water" ${co.in_water?'checked':''}> someone is in the water</label>
+    </fieldset>
+    <fieldset><legend>Location &amp; dispatch</legend>
+     <label>Location</label><select data-i="${i}" data-k="location">${opt(M.locations.map(l=>l.id),c.location,id=>{const l=M.locations.find(x=>x.id===id);return id+' · '+(l?l.label:'');})}</select>
+     <div class="two"><div><label>Scene offset E (m)</label><input data-i="${i}" data-k="_offset.east_m" value="${c._offset?c._offset.east_m:''}" placeholder="auto"></div>
+      <div><label>Offset N (m)</label><input data-i="${i}" data-k="_offset.north_m" value="${c._offset?c._offset.north_m:''}" placeholder="auto"></div></div>
+     <label>911 call text</label><textarea data-i="${i}" data-k="details">${esc(c.details)}</textarea>
+     <div class="two"><div><label>Arrives at (s, 0 = open)</label><input type="number" min="0" data-i="${i}" data-k="spawn_s" value="${c.spawn_s||0}"></div>
+      <div><label>Received before start (s)</label><input type="number" min="0" data-i="${i}" data-k="_recv" value="${late?'':Math.abs(c.received_s||0)}" ${late?'disabled':''}></div></div>
+     <label>Dispatcher rank (1 = most urgent)</label><input type="number" min="1" data-i="${i}" data-k="priority" value="${c.priority||1}">
+    </fieldset>
+    <fieldset><legend>Correct answers</legend>
+     <div class="two"><div><label>Priority</label><select data-i="${i}" data-k="truth.priority">${opt(M.priorities,t.priority)}</select></div>
+      <div><label>Guide says</label><input disabled value="${esc(c._suggested_priority||'')}"></div></div>
+     <label>Water depth answer</label><select data-i="${i}" data-k="truth.water_depth">${opt(Object.values(M.depth_answer),t.water_depth)}</select>
+     <label><input type="checkbox" style="width:auto" data-i="${i}" data-k="truth.water_scored" ${t.water_scored?'checked':''}> water depth is scored</label>
+     <div class="small muted" style="margin-top:4px">People, worst condition and motion above are both the scene and the answer.</div>
+     ${c._by_scenario?`<div class="small" style="color:var(--warn)">Grader override for ${esc(c.scenario_code)} in every set: ${esc(JSON.stringify(c._by_scenario))}</div>`:''}
+     <div class="two" style="margin-top:8px"><button class="b" onclick="fillAnswers(${i})">Answers from scene</button><button class="b del" onclick="delCall(${i})">Delete call</button></div>
+    </fieldset>
+   </div>
+   <div class="warn">${wl.map(w=>`<div>${esc(w)}</div>`).join('')}</div></div>`}).join('')||'<div class="muted">No calls. Add one.</div>';
+  document.querySelectorAll('[data-k]').forEach(el=>el.addEventListener('change',onEdit));
+  drawMap();}
+function pick(i){sel=i;document.querySelectorAll('.call').forEach((e,k)=>e.classList.toggle('sel',k===i));drawMap();}
+function setPath(o,path,v){const ks=path.split('.');let x=o;for(const k of ks.slice(0,-1)){x[k]=x[k]||{};x=x[k];}x[ks[ks.length-1]]=v;}
+async function onEdit(e){const el=e.target,i=+el.dataset.i,k=el.dataset.k,c=S.calls[i];let v=el.type==='checkbox'?el.checked:el.value;
+  if(['truth.people','spawn_s','priority'].includes(k))v=Number(v)||0;
+  if(k==='_recv'){c.received_s=-Math.abs(Number(v)||0);}
+  else if(k.startsWith('_offset.')){if(v===''){c._offset=null;}else{c._offset=c._offset||{east_m:0,north_m:0};c._offset[k.split('.')[1]]=Number(v);}}
+  else setPath(c,k,v);
+  if(k==='truth.depth'&&v==='none')c.truth.water_motion='None';
+  if(k==='truth.depth'&&v!=='none'&&c.truth.water_motion==='None')c.truth.water_motion='Standing';
+  if(k==='truth.depth')c.truth.water_depth=M.depth_answer[v];
+  if(k==='truth.people'&&v===0)c.condition.worst='none';
+  if(k==='truth.people'&&v>0&&c.condition.worst==='none')c.condition.worst='mobile';
+  pick(i);setDirty(true);await recheck();}
+async function recheck(){const r=await post('/api/check',{calls:S.calls});r.forEach((x,i)=>{S.calls[i]._warnings=x.w;S.calls[i]._suggested_priority=x.sp;});
+  const y=window.scrollY,sc=$('main').scrollTop;render();$('main').scrollTop=sc;}
+function fillAnswers(i){const c=S.calls[i];c.truth.priority=c._suggested_priority;c.truth.water_depth=M.depth_answer[c.truth.depth||'none'];
+  c.truth.water_scored=(c.truth.people||0)>0||/^S1[abcd]|^S5/.test(c.scenario_code);setDirty(true);recheck();}
+function addCall(){S.calls.push({call_id:'',location:M.locations[0].id,priority:S.calls.length+1,scenario_code:'S6a',details:'',
+  condition:{worst:'mobile',in_water:false},truth:{people:1,depth:'ankle',water_motion:'Standing',water_depth:'Below knee',priority:'P3',water_scored:true},
+  spawn_s:0,received_s:-300});sel=S.calls.length-1;setDirty(true);recheck().then(()=>$('call'+sel).scrollIntoView());}
+function delCall(i){if(!confirm('Delete call '+(S.calls[i].call_id||'')+'?'))return;S.calls.splice(i,1);sel=0;setDirty(true);recheck();}
+async function save(){const r=await post('/api/save',{set_id:sid,calls:S.calls});$('out').textContent=r.out;$('out').classList.toggle('bad',!r.ok);
+  if(r.ok){setDirty(false);const keep=$('out').textContent;await openSet(sid);$('out').textContent=keep;}}
+async function newSet(){const r=await post('/api/new_set',{set_id:$('nsid').value.trim(),copy_from:$('ncopy').value});$('out').textContent=r.out;
+  if(r.ok){await loadSets();openSet($('nsid').value.trim());}}
+async function addLoc(){const r=await post('/api/location',{lat:$('nlat').value,lon:$('nlon').value,label:$('nlab').value});
+  $('lout').textContent=r.out;if(r.ok){M=await j('/api/meta');if(S.calls[sel]){S.calls[sel].location=r.id;setDirty(true);}render();}}
+async function buildWorld(){if(dirty){alert('Save the set first.');return;}const r=await post('/api/build',{set_id:sid});$('blog').textContent=r.out;
+  if(!r.ok)return;const iv=setInterval(async()=>{const b=await j('/api/build');$('blog').textContent=(b.log||'')+(b.running?`\n… ${b.elapsed_s} s`:`\n[finished, exit ${b.rc}]`);
+  $('blog').scrollTop=1e9;if(!b.running)clearInterval(iv);},1500);}
+
+// map: pool + home + this set's calls, equirectangular around home
+let mapPts=[];
+function drawMap(){const cv=$('map'),g=cv.getContext('2d');g.clearRect(0,0,cv.width,cv.height);
+  const h=M.home||{};if(h.lat==null)return;const kx=111320*Math.cos(h.lat*Math.PI/180),ky=111320;
+  const pts=M.locations.map(l=>({id:l.id,label:l.label,x:(l.lon-h.lon)*kx,y:(l.lat-h.lat)*ky}));
+  const R=Math.max(300,...pts.map(p=>Math.max(Math.abs(p.x),Math.abs(p.y))))*1.1,s=cv.width/2/R;
+  const X=x=>cv.width/2+x*s,Y=y=>cv.height/2-y*s;
+  g.strokeStyle='#26303b';[500,1000,1500].forEach(r=>{g.beginPath();g.arc(X(0),Y(0),r*s,0,7);g.stroke();g.fillStyle='#4a5562';g.font='20px sans-serif';g.fillText(r+' m',X(0)+r*s*0.71,Y(0)-r*s*0.71);});
+  g.fillStyle='#e4e8ec';g.fillRect(X(0)-7,Y(0)-7,14,14);
+  mapPts=pts.map(p=>({...p,px:X(p.x),py:Y(p.y)}));
+  g.font='22px sans-serif';
+  mapPts.forEach(p=>{g.fillStyle='#4a5562';g.beginPath();g.arc(p.px,p.py,4,0,7);g.fill();});
+  S&&S.calls.forEach((c,i)=>{const p=mapPts.find(q=>q.id===c.location);if(!p)return;g.fillStyle=i===sel?'#5aa7e6':'#e6b14c';
+    g.beginPath();g.arc(p.px,p.py,i===sel?10:8,0,7);g.fill();g.fillStyle='#e4e8ec';g.fillText((c.call_id||'new')+' '+p.id,p.px+12,p.py+5);});}
+$('map').addEventListener('click',e=>{const r=e.target.getBoundingClientRect(),k=e.target.width/r.width;const x=(e.clientX-r.left)*k,y=(e.clientY-r.top)*k;
+  let best=null,bd=1e9;mapPts.forEach(p=>{const d=Math.hypot(p.px-x,p.py-y);if(d<bd){bd=d;best=p;}});
+  if(best&&bd<25&&S&&S.calls[sel]){if(!confirm(`Move ${S.calls[sel].call_id||'call'} to ${best.id} (${best.label})?`))return;S.calls[sel].location=best.id;S.calls[sel]._offset=null;setDirty(true);recheck();}});
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
+init();
+</script>
+</body>
+</html>

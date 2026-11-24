@@ -70,6 +70,19 @@ def scan():
 
 
 RESCAN_S = 1.0
+# Ben 23 Nov: the study manager starts a run by creating this file; the gate then exits as if
+# START had been pressed (the launcher touches it again: harmless).
+START_FILE = "/tmp/uav_start_signal"
+
+
+def manager_started():
+    if os.path.exists(START_FILE):
+        print("START from the study manager.")
+        sys.stdout.flush()
+        return True
+    return False
+
+
 scan()
 if pads:
     print(f"Controller found: {pads[0].get_name()}")
@@ -86,6 +99,8 @@ def js_gate():
     """Same behaviour as the SDL loop below, reading /dev/input/js* directly."""
     j, prev, next_scan, said = None, [], 0.0, False
     while True:
+        if manager_started():
+            sys.exit(0)
         now = time.time()
         if j is None or not j.get_init():
             if j is not None:
@@ -125,6 +140,8 @@ if USE_JS:
 next_scan = time.time() + RESCAN_S
 try:
     while True:
+        if manager_started():
+            sys.exit(0)
         if not pads and time.time() >= next_scan:
             next_scan = time.time() + RESCAN_S
             if scan():
