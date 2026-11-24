@@ -4,7 +4,7 @@ Study-manager portal (N12, Ben 18 / 23 Nov): experimenter-only page, never shown
 to the participant.
 
     python3 tools/study_manager.py            # http://127.0.0.1:8770/
-    bash tools/start_manager.sh               # server (if not running) + window on the manager monitor
+    ./run.sh                                  # server (if not running) + window on the manager monitor
 
 Stays up across blocks: stop_session.sh does not stop it (its process pattern
 does not match study_manager / uav_manager_profile).
@@ -69,7 +69,7 @@ TOOLS = {
 REGEN = {"tasks": "Run Tools > make_tasks.py",
          "spawns": "Run make_spawns.py, then make_world.py <SET> for each set, then make_tasks.py (terminal)"}
 LIVE_S = 5.0                 # pilot state younger than this = run is live
-START_FILE = "/tmp/uav_start_signal"   # the waiting pilot starts when this exists (run_config_a.sh / start_gate.py)
+START_FILE = "/tmp/uav_start_signal"   # the waiting pilot starts when this exists (tools/launch_stack.sh / start_gate.py)
 ROLES = {"portal": "Participant portal (report form)", "camera": "Camera view (projector)",
          "manager": "Study manager (experimenter)"}
 
@@ -266,11 +266,11 @@ def launch():
     if status()["run"] == "live":
         return {"ok": False, "out": "A run is already live."}
     os.makedirs(LOG_DIR, exist_ok=True)
-    cmd = f'cd "{REPO}" && ./run_config_a.sh; echo; echo "Launcher finished - this window can be closed."; exec bash'
+    cmd = f'cd "{REPO}" && bash tools/launch_stack.sh; echo; echo "Launcher finished - this window can be closed."; exec bash'
     try:
         subprocess.Popen(["gnome-terminal", "--window", "--title=Launcher (study manager)", "--", "bash", "-c", cmd],
                          cwd=REPO, start_new_session=True)
-        return {"ok": True, "out": "Launcher started in a new terminal window (run_config_a.sh with the session above)."}
+        return {"ok": True, "out": "Launcher started in a new terminal window (tools/launch_stack.sh with the session above)."}
     except Exception as e:
         return {"ok": False, "out": f"Could not open gnome-terminal: {e}"}
 

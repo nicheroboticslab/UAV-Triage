@@ -1,5 +1,11 @@
 #!/bin/bash
-# UAV-Triage Config A — launcher with real readiness checks
+# UAV-Triage Config A — simulator stack launcher with real readiness checks
+#
+# Ben 23 Nov: formerly run_config_a.sh at the top of the repo. The study is now run from
+# the study manager (./run.sh), whose Launch button runs this script with the session set
+# there. It still works on its own as a backup:
+#   bash tools/launch_stack.sh            # session.json as it is
+#   bash tools/launch_stack.sh P08 3      # participant P08, block 3
 #
 # Every stage opens as its own separate gnome-terminal window running a
 # generated script file. Chaining multiple --tab blocks in one gnome-terminal
@@ -7,10 +13,9 @@
 # mis-assigned or duplicated), so this version avoids that entirely: one
 # process, one window, no chaining, no inline multi-line command strings.
 #
-# Usage:
-#   chmod +x run_config_a.sh
-#   ./run_config_a.sh            # uses session.json as it is
-#   ./run_config_a.sh P07 3      # participant P07, block 3 (writes session.json first)
+# Usage (old name run_config_a.sh):
+#   bash tools/launch_stack.sh            # uses session.json as it is
+#   bash tools/launch_stack.sh P07 3      # participant P07, block 3 (writes session.json first)
 #
 # World: tools/start_world.sh <call_set from session.json>; PX4 binds to egle_drone.
 
@@ -229,4 +234,4 @@ python3 "$REPO_DIR/start_gate.py" || { echo "Start cancelled — simulation left
 touch /tmp/uav_start_signal   # the waiting pilot script arms, takes off; control live once airborne
 
 echo ""
-echo "Mission started. Fly with the controller; hold Back for 2 s to stop the session."
+echo "Mission started. Stop the run from the study manager (Stop), or hold Cancel 5 s on the controller."

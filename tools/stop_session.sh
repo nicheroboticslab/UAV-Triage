@@ -1,7 +1,7 @@
 #!/bin/bash
-# Stop a run_config_a.sh session: end the pilot script cleanly (logs closed),
+# Stop a tools/launch_stack.sh session (formerly run_config_a.sh): end the pilot script cleanly (logs closed),
 # kill the simulator processes, and close every terminal window the launcher
-# opened. The terminal run_config_a.sh was started from is left open.
+# opened. The terminal tools/launch_stack.sh was started from is left open.
 # Called by the dashboard on Q Q; can also be run by hand.
 
 REPO_DIR="$HOME/UAV-Triage"
