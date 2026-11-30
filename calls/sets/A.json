@@ -2,130 +2,175 @@
  "_help": "Study set A (rotates with tau, Graeco-Latin square). Source: claude/call-scenario-assignments.md, call sets v5 (claude/call_sets.json) (23 Oct 2026). Route order L02, L29, L26, L19, L22. priority 1..5 = urgency order (P1 first), ties by route order.",
  "set_id": "A",
  "route_order": [
-  "L02",
-  "L29",
   "L26",
-  "L19",
-  "L22"
+  "L22",
+  "L29",
+  "L02",
+  "L19"
  ],
  "calls": [
   {
    "call_id": "C1",
    "location": "L26",
    "priority": 1,
-   "urgency": "P1",
-   "call_type": "S3",
-   "scenario_code": "S3a",
+   "call_type": "ground",
+   "scenario_code": "L26",
    "details": "Someone's on the riverbank where the river splits, water rising.",
-   "condition": {
-    "worst": "mobile",
-    "in_water": false
-   },
-   "truth": {
-    "people": 1,
-    "water_depth": "Below knee",
-    "water_motion": "Flowing",
+   "spawn_s": 0.0,
+   "scene": "L26",
+   "direction": "",
+   "distance_m": 0.0,
+   "scene_spec": {
+    "id": "L26",
+    "name": "Rouge River fork",
+    "setting": "ground",
+    "mobile": 1,
+    "limited": 0,
+    "immobile": 0,
+    "occupants": 0,
+    "cars": 1,
+    "depth": "shallow",
+    "motion": "flowing",
     "priority": "P1",
-    "water_scored": true,
-    "depth": "ankle",
-    "water": "flowing"
+    "notes": "converted from A C1 (S3a) 2026-11-24; pool scene from A C1 (SC01)",
+    "direction": "",
+    "distance_m": 0.0,
+    "text": "Someone's on the riverbank where the river splits, water rising."
    },
-   "spawn_s": 0.0
+   "received_s": -480.0
   },
   {
    "call_id": "C2",
-   "location": "L19",
-   "priority": 2,
-   "urgency": "P2",
-   "call_type": "S5",
-   "scenario_code": "S5a",
-   "details": "Someone's stuck in a car in the back lot.",
-   "condition": {
-    "worst": "immobile_responsive",
-    "in_water": false
-   },
-   "truth": {
-    "people": 1,
-    "water_depth": "Knee to waist",
-    "water_motion": "Standing",
+   "location": "L22",
+   "priority": 3,
+   "call_type": "ground",
+   "scenario_code": "L22",
+   "details": "Patients waiting at the entrance, some can't walk.",
+   "spawn_s": 0.0,
+   "scene": "L22",
+   "direction": "",
+   "distance_m": 0.0,
+   "scene_spec": {
+    "id": "L22",
+    "name": "Henry Ford Medical Center Fairlane",
+    "setting": "ground",
+    "mobile": 2,
+    "limited": 2,
+    "immobile": 0,
+    "occupants": 0,
+    "cars": 1,
+    "depth": "shallow",
+    "motion": "standing",
     "priority": "P2",
-    "water_scored": true,
-    "depth": "waist",
-    "water": "standing_deep"
+    "notes": "converted from A C3 (S6b) 2026-11-24; pool scene from A C3 (SC03)",
+    "direction": "",
+    "distance_m": 0.0,
+    "text": "Patients waiting at the entrance, some can't walk."
    },
-   "spawn_s": 236
+   "received_s": -300.0
   },
   {
    "call_id": "C3",
-   "location": "L22",
-   "priority": 3,
-   "urgency": "P2",
-   "call_type": "S6",
-   "scenario_code": "S6b",
-   "details": "Patients waiting at the entrance, some can't walk.",
-   "condition": {
-    "worst": "immobile_responsive",
-    "in_water": false
+   "location": "L29",
+   "priority": 5,
+   "call_type": "car",
+   "scenario_code": "L29",
+   "details": "Car stuck in the church parking lot, someone might be inside.",
+   "spawn_s": 0.0,
+   "scene": "L29",
+   "direction": "W",
+   "distance_m": 30.0,
+   "scene_spec": {
+    "id": "L29",
+    "name": "First Presbyterian Church",
+    "setting": "car",
+    "mobile": 0,
+    "limited": 0,
+    "immobile": 0,
+    "occupants": 0,
+    "cars": 1,
+    "depth": "deep",
+    "motion": "standing",
+    "priority": "P4",
+    "notes": "converted from A C5 (S1c) 2026-11-24; pool scene from A C5 (SC05) | Ben 24 Nov balance edit",
+    "direction": "W",
+    "distance_m": 30.0,
+    "text": "Car stuck in the church parking lot, someone might be inside."
    },
-   "truth": {
-    "people": 4,
-    "water_depth": "Below knee",
-    "water_motion": "Standing",
-    "priority": "P2",
-    "water_scored": true,
-    "depth": "ankle",
-    "water": "standing_shallow"
-   },
-   "spawn_s": 0.0
+   "received_s": -150.0
   },
   {
    "call_id": "C4",
    "location": "L02",
    "priority": 4,
-   "urgency": "P3",
-   "call_type": "S2",
-   "scenario_code": "S2a",
+   "call_type": "ground",
+   "scenario_code": "L02",
    "details": "People are trapped in the library, ground floor is flooded.",
-   "condition": {
-    "worst": "mobile",
-    "in_water": false
-   },
-   "truth": {
-    "people": 3,
-    "water_depth": "Below knee",
-    "water_motion": "Standing",
+   "spawn_s": 169.0,
+   "scene": "L02",
+   "direction": "S",
+   "distance_m": 18.0,
+   "scene_spec": {
+    "id": "L02",
+    "name": "HFC Eshleman Library",
+    "setting": "ground",
+    "mobile": 3,
+    "limited": 0,
+    "immobile": 0,
+    "occupants": 0,
+    "cars": 1,
+    "depth": "shallow",
+    "motion": "standing",
     "priority": "P3",
-    "water_scored": true,
-    "depth": "ankle",
-    "water": "standing_shallow"
+    "notes": "converted from A C4 (S2a) 2026-11-24; pool scene from A C4 (SC04)",
+    "direction": "S",
+    "distance_m": 18.0,
+    "text": "People are trapped in the library, ground floor is flooded."
    },
-   "spawn_s": 169
+   "received_s": 169.0
   },
   {
    "call_id": "C5",
-   "location": "L29",
-   "priority": 5,
-   "urgency": "P4",
-   "call_type": "S1",
-   "scenario_code": "S1c",
-   "details": "Car stuck in the church parking lot, someone might be inside.",
-   "condition": {
-    "worst": "none",
-    "in_water": false
+   "location": "L19",
+   "priority": 2,
+   "call_type": "car",
+   "scenario_code": "L19",
+   "details": "Someone's stuck in a car in the back lot.",
+   "spawn_s": 236.0,
+   "scene": "L19",
+   "direction": "",
+   "distance_m": 0.0,
+   "scene_spec": {
+    "id": "L19",
+    "name": "Union at Dearborn extended lot",
+    "setting": "car",
+    "mobile": 0,
+    "limited": 0,
+    "immobile": 0,
+    "occupants": 1,
+    "cars": 6,
+    "depth": "mid",
+    "motion": "standing",
+    "priority": "P1",
+    "notes": "converted from A C2 (S5a) 2026-11-24; pool scene from A C2 (SC02)",
+    "direction": "",
+    "distance_m": 0.0,
+    "text": "Someone's stuck in a car in the back lot."
    },
-   "truth": {
-    "people": 0,
-    "water_depth": "Knee to waist",
-    "water_motion": "Standing",
-    "priority": "P4",
-    "water_scored": false,
-    "depth": "waist",
-    "water": "standing_deep"
-   },
-   "spawn_s": 0.0
+   "received_s": 236.0
   }
  ],
  "hazards": [],
  "prompts": [],
- "spawn_note": "Ben 18 Nov: 3 calls at the start; C4 at 169 s, C2 at 236 s (tools/make_spawns.py)."
+ "spawn_note": "Ben 18 Nov: 3 calls at the start; C4 at 169 s, C2 at 236 s (tools/make_spawns.py).",
+ "edited": "Claude 2026-11-24 (balance edits)",
+ "environment": {
+  "time_of_day": "day",
+  "brightness": 100,
+  "spotlight": false,
+  "rain": "light",
+  "wind_ms": 0,
+  "wind_from_deg": 270
+ },
+ "received_note": "Ben 24 Nov: open calls received 8, 5 and 2.5 min before the start (C1-C3), same in every set (study.json spawns.received_before_s 120-600 s)."
 }
