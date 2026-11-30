@@ -36,8 +36,8 @@
  "tasks": [
   {
    "id": "T01",
-   "t_s": 95,
-   "expire_s": 60,
+   "t_s": 35,
+   "expire_s": 120,
    "kind": "HOME_BEARING",
    "call": null,
    "route_pos": null,
@@ -61,8 +61,8 @@
   },
   {
    "id": "T02",
-   "t_s": 128,
-   "expire_s": 60,
+   "t_s": 68,
+   "expire_s": 120,
    "kind": "STATUS",
    "call": null,
    "route_pos": null,
@@ -86,12 +86,12 @@
   },
   {
    "id": "T03",
-   "t_s": 157,
-   "expire_s": 60,
+   "t_s": 97,
+   "expire_s": 120,
    "kind": "DISTANCE",
-   "call": "C5",
+   "call": "C1",
    "route_pos": 1,
-   "text": "Swift-water team at home base: how far is C5 from home base?",
+   "text": "Swift-water team at home base: how far is C1 from home base?",
    "fields": [
     {
      "name": "band",
@@ -107,12 +107,12 @@
   },
   {
    "id": "T04",
-   "t_s": 188,
-   "expire_s": 60,
+   "t_s": 128,
+   "expire_s": 120,
    "kind": "NOFLY_LINE",
-   "call": "C1",
+   "call": "C3",
    "route_pos": 3,
-   "text": "Air operations: is a no-fly zone on the straight line between you and C1?",
+   "text": "Air operations: is a no-fly zone on the straight line between you and C3?",
    "fields": [
     {
      "name": "nofly",
@@ -126,8 +126,8 @@
   },
   {
    "id": "T05",
-   "t_s": 208,
-   "expire_s": 60,
+   "t_s": 148,
+   "expire_s": 120,
    "kind": "ACK",
    "call": null,
    "route_pos": null,
@@ -144,8 +144,8 @@
   },
   {
    "id": "T06",
-   "t_s": 239,
-   "expire_s": 60,
+   "t_s": 179,
+   "expire_s": 120,
    "kind": "STATUS",
    "call": null,
    "route_pos": null,
@@ -169,8 +169,8 @@
   },
   {
    "id": "T07",
-   "t_s": 275,
-   "expire_s": 60,
+   "t_s": 215,
+   "expire_s": 120,
    "kind": "BOAT",
    "call": null,
    "route_pos": null,
@@ -184,7 +184,6 @@
       "C2",
       "C3",
       "C4",
-      "C5",
       "No call needs a boat"
      ]
     }
@@ -192,8 +191,8 @@
   },
   {
    "id": "T08",
-   "t_s": 303,
-   "expire_s": 60,
+   "t_s": 243,
+   "expire_s": 120,
    "kind": "NEAREST",
    "call": null,
    "route_pos": null,
@@ -214,12 +213,12 @@
   },
   {
    "id": "T09",
-   "t_s": 328,
-   "expire_s": 60,
+   "t_s": 268,
+   "expire_s": 120,
    "kind": "NOFLY_LINE",
-   "call": "C3",
+   "call": "C5",
    "route_pos": 5,
-   "text": "Air operations: is a no-fly zone on the straight line between you and C3?",
+   "text": "Air operations: is a no-fly zone on the straight line between you and C5?",
    "fields": [
     {
      "name": "nofly",
@@ -233,10 +232,10 @@
   },
   {
    "id": "T10",
-   "t_s": 361,
-   "expire_s": 60,
+   "t_s": 301,
+   "expire_s": 120,
    "kind": "ACK",
-   "call": "C3",
+   "call": "C5",
    "route_pos": 5,
    "text": "Dispatch: Red Cross shelter opened at the fieldhouse. Acknowledge.",
    "fields": [
@@ -251,8 +250,8 @@
   },
   {
    "id": "T11",
-   "t_s": 387,
-   "expire_s": 60,
+   "t_s": 327,
+   "expire_s": 120,
    "kind": "HOME_BEARING",
    "call": null,
    "route_pos": null,
@@ -276,12 +275,12 @@
   },
   {
    "id": "T12",
-   "t_s": 427,
-   "expire_s": 60,
+   "t_s": 367,
+   "expire_s": 120,
    "kind": "DISTANCE",
-   "call": "C5",
+   "call": "C2",
    "route_pos": 2,
-   "text": "Swift-water team at home base: how far is C5 from home base?",
+   "text": "Swift-water team at home base: how far is C2 from home base?",
    "fields": [
     {
      "name": "band",
@@ -297,12 +296,12 @@
   },
   {
    "id": "T13",
-   "t_s": 458,
-   "expire_s": 60,
+   "t_s": 398,
+   "expire_s": 120,
    "kind": "ACK",
-   "call": "C4",
+   "call": "C1",
    "route_pos": 1,
-   "text": "Dispatch: utility crews are cutting power near C4. Acknowledge.",
+   "text": "Dispatch: utility crews are cutting power near C1. Acknowledge.",
    "fields": [
     {
      "name": "ack",
@@ -315,8 +314,8 @@
   },
   {
    "id": "T14",
-   "t_s": 480,
-   "expire_s": 60,
+   "t_s": 420,
+   "expire_s": 120,
    "kind": "STATUS",
    "call": null,
    "route_pos": null,
@@ -340,8 +339,8 @@
   },
   {
    "id": "T15",
-   "t_s": 514,
-   "expire_s": 60,
+   "t_s": 454,
+   "expire_s": 120,
    "kind": "BOAT",
    "call": null,
    "route_pos": null,
@@ -363,8 +362,8 @@
   },
   {
    "id": "T16",
-   "t_s": 534,
-   "expire_s": 60,
+   "t_s": 474,
+   "expire_s": 120,
    "kind": "NEAREST",
    "call": null,
    "route_pos": null,
@@ -385,12 +384,12 @@
   },
   {
    "id": "T17",
-   "t_s": 569,
-   "expire_s": 60,
+   "t_s": 509,
+   "expire_s": 120,
    "kind": "ACK",
-   "call": "C1",
+   "call": "C3",
    "route_pos": 3,
-   "text": "Dispatch: a boat team is launching upstream of C1. Acknowledge.",
+   "text": "Dispatch: a boat team is launching upstream of C3. Acknowledge.",
    "fields": [
     {
      "name": "ack",
@@ -403,8 +402,8 @@
   },
   {
    "id": "T18",
-   "t_s": 593,
-   "expire_s": 60,
+   "t_s": 533,
+   "expire_s": 120,
    "kind": "STATUS",
    "call": null,
    "route_pos": null,
@@ -428,8 +427,8 @@
   },
   {
    "id": "T19",
-   "t_s": 628,
-   "expire_s": 60,
+   "t_s": 568,
+   "expire_s": 120,
    "kind": "NEAREST",
    "call": null,
    "route_pos": null,
@@ -450,8 +449,8 @@
   },
   {
    "id": "T20",
-   "t_s": 667,
-   "expire_s": 60,
+   "t_s": 607,
+   "expire_s": 120,
    "kind": "HOME_BEARING",
    "call": null,
    "route_pos": null,

@@ -31,7 +31,22 @@ import hazards  # noqa: E402
 import agent_planner  # noqa: E402
 BATT = json.load(open(os.path.join(REPO, "battery.json")))
 
-SETS = ["BASELINE", "A", "B", "C", "D", "E"]
+def _study_sets():
+    """Ben 24 Nov: training set + every set in calls/sequences.json (as make_tasks.py)."""
+    try:
+        d = json.load(open(os.path.join(REPO, "calls", "sequences.json")))
+        out = [(d.get("training") or {}).get("call_set", "BASELINE")]
+        for seq in (d.get("sequences") or {}).values():
+            for r in (seq if isinstance(seq, list) else seq.get("blocks", [])):
+                s = r.get("call_set") if isinstance(r, dict) else None
+                if s and s not in out:
+                    out.append(s)
+        return out if len(out) > 1 else ["BASELINE", "A", "B", "C", "D", "E", "F"]
+    except Exception:
+        return ["BASELINE", "A", "B", "C", "D", "E", "F"]
+
+
+SETS = _study_sets()
 # Ben, 24 Oct: zones should sometimes block important calls and sometimes not, and
 # be matched across sets. Positions are defined by the calls' DISPATCH rank (the
 # urgency the dispatcher gave; 1 = most urgent), not by a route, because the agent
@@ -44,13 +59,16 @@ TEMPLATE = [
     ("Incident command post", 70.0, "leg", 2, 3, 0.50),             # blocks between the 2nd and 3rd most urgent
     ("Downed power lines", 60.0, "leg", 4, 5, 0.50),                # blocks between the two least urgent
     ("Media / TFR area", 80.0, "off", None, None, None),            # in the area, blocks nothing directly
+    # Ben 24 Nov: two more (6 per set)
+    ("Hazmat spill", 70.0, "leg", 1, 3, 0.50),                      # between the most urgent and the 3rd
+    ("Search-and-rescue staging area", 60.0, "off", None, None, None),
 ]
 CLEAR_SITE_M = 10.0      # Ben, 24 Oct: zone edge at least 10 m from every call pin, scene anchor
                          # and every person / object actually spawned in the scene
 CLEAR_HOME_M = 150.0     # gap between a zone edge and home
 CLEAR_LINE_M = 40.0      # "off" zone: gap between its edge and every home/call line
 CLEAR_ZONE_M = 30.0      # gap between zones
-TARGET_TOUR_M = None     # None: common target chosen from what every set can reach (see balance())
+TARGET_TOUR_M = 4160.0   # Ben 24 Nov: common range of BASELINE, A-E (F is shorter: campus calls)
 TOL = 0.01               # balanced when each set's agent tour is within +-1 % of the target
 
 
@@ -181,9 +199,16 @@ def optimal_tour(zones, calls):
     pl = agent_planner.Planner(cm, BATT, agent_planner.load_config())
     pts = [(c["pos"][1], c["pos"][0]) for c in calls]
     best = None
+    allp = [(0.0, 0.0)] + pts                 # Ben 24 Nov: pair lengths computed once (was per permutation)
+    memo = {}
+
+    def leg(i, j):
+        if (i, j) not in memo:
+            memo[(i, j)] = memo[(j, i)] = pl.length(allp[i], allp[j])
+        return memo[(i, j)]
     for perm in itertools.permutations(range(len(pts))):
-        path = [(0.0, 0.0)] + [pts[i] for i in perm] + [(0.0, 0.0)]
-        L = sum(pl.length(path[i], path[i + 1]) for i in range(len(path) - 1))
+        idx = [0] + [i + 1 for i in perm] + [0]
+        L = sum(leg(idx[i], idx[i + 1]) for i in range(len(idx) - 1))
         if best is None or L < best[0]:
             best = (L, [calls[i]["call_id"] for i in perm])
     return best
@@ -233,11 +258,21 @@ def balance():
         sites, n_obj = site_points(s, calls)
         cands = [candidates(k, pts, sites) for k in range(len(TEMPLATE))]
         for k, c in enumerate(cands):
-            if not c:
-                sys.exit(f"{s}: no valid position for zone {k + 1} ({TEMPLATE[k][0]})")
-        lo, _ = descend(cands, calls, names, lambda L: L, rounds=2)
-        hi, _ = descend(cands, calls, names, lambda L: -L, rounds=2)
-        lmin, lmax = METRIC(lo, calls)[0], METRIC(hi, calls)[0]
+            if not c:                 # Ben 24 Nov: e.g. both calls next to home - place it off-route instead
+                label, r = TEMPLATE[k][0], TEMPLATE[k][1]
+                saved = TEMPLATE[k]
+                TEMPLATE[k] = (label, r, "off", None, None, None)
+                cands[k] = candidates(k, pts, sites)
+                TEMPLATE[k] = saved
+                print(f"{s}: zone {k + 1} ({label}) cannot cross its line here: placed off-route", flush=True)
+                if not cands[k]:
+                    sys.exit(f"{s}: no valid position for zone {k + 1} ({label})")
+        if TARGET_TOUR_M:                 # Ben 24 Nov: fixed target - skip the (slow) range search
+            lmin = lmax = TARGET_TOUR_M
+        else:
+            lo, _ = descend(cands, calls, names, lambda L: L, rounds=2)
+            hi, _ = descend(cands, calls, names, lambda L: -L, rounds=2)
+            lmin, lmax = METRIC(lo, calls)[0], METRIC(hi, calls)[0]
         data[s] = dict(pts=pts, names=names, calls=calls, cands=cands, lmin=lmin, lmax=lmax, n_obj=n_obj, sites=len(sites))
         print(f"{s:9s} reachable optimal tour {lmin / 1000:.2f}-{lmax / 1000:.2f} km "
               f"({len(sites)} site points checked, {n_obj} scene objects)", flush=True)
@@ -248,7 +283,8 @@ def balance():
     print(f"target {target / 1000:.3f} km (common range {lo / 1000:.2f}-{hi / 1000:.2f} km)", flush=True)
     out = {}
     for s, d in data.items():
-        zs, L = descend(d["cands"], d["calls"], d["names"], lambda L: abs(L - target), rounds=4)
+        zs, L = descend(d["cands"], d["calls"], d["names"], lambda L: abs(L - target), rounds=2)
+        print(f"{s} placed", flush=True)
         L, order = METRIC(zs, d["calls"])
         out_agent = agent_tour(zs, d["calls"])
         for z in zs:

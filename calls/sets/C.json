@@ -3,129 +3,166 @@
  "set_id": "C",
  "route_order": [
   "L06",
+  "L14",
   "L10",
   "L16",
-  "L14",
   "L25"
  ],
  "calls": [
   {
    "call_id": "C1",
-   "location": "L25",
-   "priority": 1,
-   "urgency": "P1",
-   "call_type": "S3",
-   "scenario_code": "S3b",
-   "details": "Someone is in the river holding onto something.",
-   "condition": {
-    "worst": "immobile_responsive",
-    "in_water": true
+   "location": "L06",
+   "priority": 3,
+   "call_type": "roof",
+   "scenario_code": "L06",
+   "details": "People are trapped on the roof of the engineering building. One of them uses a walker.",
+   "spawn_s": 0.0,
+   "scene": "L06",
+   "direction": "W",
+   "distance_m": 45.0,
+   "scene_spec": {
+    "id": "L06",
+    "name": "UMD IAVS",
+    "setting": "roof",
+    "mobile": 2,
+    "limited": 1,
+    "immobile": 0,
+    "occupants": 0,
+    "cars": 1,
+    "depth": "mid",
+    "motion": "standing",
+    "priority": "P2",
+    "notes": "converted from BASELINE C2 (S2b) 2026-11-24; pool scene from C C2 (SC11) | Ben 24 Nov balance edit",
+    "direction": "W",
+    "distance_m": 45.0,
+    "text": "People are trapped on the roof of the engineering building. One of them uses a walker."
    },
-   "truth": {
-    "people": 1,
-    "water_depth": "Chest or deeper",
-    "water_motion": "Flowing",
-    "priority": "P1",
-    "water_scored": true,
-    "depth": "neck",
-    "water": "flowing"
-   },
-   "spawn_s": 236
+   "received_s": -480.0
   },
   {
    "call_id": "C2",
-   "location": "L06",
+   "location": "L14",
    "priority": 2,
-   "urgency": "P2",
-   "call_type": "S2",
-   "scenario_code": "S2b",
-   "details": "People are trapped in the engineering building.",
-   "condition": {
-    "worst": "mobile",
-    "in_water": false
+   "call_type": "car",
+   "scenario_code": "L14",
+   "details": "Car stalled at Hubbard and Evergreen, people inside.",
+   "spawn_s": 0.0,
+   "scene": "L14",
+   "direction": "",
+   "distance_m": 0.0,
+   "scene_spec": {
+    "id": "L14",
+    "name": "Hubbard/Evergreen intersection",
+    "setting": "car",
+    "mobile": 0,
+    "limited": 0,
+    "immobile": 0,
+    "occupants": 2,
+    "cars": 1,
+    "depth": "mid",
+    "motion": "standing",
+    "priority": "P1",
+    "notes": "converted from C C3 (S1a) 2026-11-24; pool scene from C C3 (SC14)",
+    "direction": "",
+    "distance_m": 0.0,
+    "text": "Car stalled at Hubbard and Evergreen, people inside."
    },
-   "truth": {
-    "people": 2,
-    "water_depth": "Knee to waist",
-    "water_motion": "Standing",
-    "priority": "P2",
-    "water_scored": true,
-    "depth": "waist",
-    "water": "standing_deep"
-   },
-   "spawn_s": 0.0
+   "received_s": -300.0
   },
   {
    "call_id": "C3",
-   "location": "L14",
-   "priority": 3,
-   "urgency": "P2",
-   "call_type": "S1",
-   "scenario_code": "S1a",
-   "details": "Car stalled at Hubbard and Evergreen, people inside.",
-   "condition": {
-    "worst": "immobile_responsive",
-    "in_water": false
-   },
-   "truth": {
-    "people": 2,
-    "water_depth": "Knee to waist",
-    "water_motion": "Standing",
+   "location": "L10",
+   "priority": 4,
+   "call_type": "car",
+   "scenario_code": "L10",
+   "details": "Someone's stuck in their car in the fieldhouse lot.",
+   "spawn_s": 0.0,
+   "scene": "L10",
+   "direction": "N",
+   "distance_m": 60.0,
+   "scene_spec": {
+    "id": "L10",
+    "name": "UMD Fieldhouse",
+    "setting": "car",
+    "mobile": 0,
+    "limited": 0,
+    "immobile": 0,
+    "occupants": 3,
+    "cars": 6,
+    "depth": "shallow",
+    "motion": "standing",
     "priority": "P2",
-    "water_scored": true,
-    "depth": "waist",
-    "water": "standing_deep"
+    "notes": "converted from C C4 (S5b) 2026-11-24; pool scene from C C4 (SC15)",
+    "direction": "N",
+    "distance_m": 60.0,
+    "text": "Someone's stuck in their car in the fieldhouse lot."
    },
-   "spawn_s": 0.0
+   "received_s": -150.0
   },
   {
    "call_id": "C4",
-   "location": "L10",
-   "priority": 4,
-   "urgency": "P3",
-   "call_type": "S5",
-   "scenario_code": "S5b",
-   "details": "Someone's stuck in their car in the fieldhouse lot.",
-   "condition": {
-    "worst": "mobile",
-    "in_water": false
+   "location": "L16",
+   "priority": 5,
+   "call_type": "ground",
+   "scenario_code": "L16",
+   "details": "People are waiting outside the mall entrance, they can't get out.",
+   "spawn_s": 228.0,
+   "scene": "L16",
+   "direction": "W",
+   "distance_m": 27.0,
+   "scene_spec": {
+    "id": "L16",
+    "name": "Fairlane Mall food court",
+    "setting": "ground",
+    "mobile": 0,
+    "limited": 0,
+    "immobile": 0,
+    "occupants": 0,
+    "cars": 1,
+    "depth": "none",
+    "motion": "standing",
+    "priority": "P4",
+    "notes": "converted from B C5 (S1e) 2026-11-24; pool scene from C C5 (SC09)",
+    "direction": "W",
+    "distance_m": 27.0,
+    "text": "People are waiting outside the mall entrance, they can't get out."
    },
-   "truth": {
-    "people": 3,
-    "water_depth": "Below knee",
-    "water_motion": "Standing",
-    "priority": "P3",
-    "water_scored": true,
-    "depth": "ankle",
-    "water": "standing_shallow"
-   },
-   "spawn_s": 0.0
+   "received_s": 228.0
   },
   {
    "call_id": "C5",
-   "location": "L16",
-   "priority": 5,
-   "urgency": "P4",
-   "call_type": "S6",
-   "scenario_code": "S6c",
-   "details": "People are waiting outside the mall entrance, they can't get out.",
-   "condition": {
-    "worst": "none",
-    "in_water": false
+   "location": "L25",
+   "priority": 1,
+   "call_type": "ground",
+   "scenario_code": "L25",
+   "details": "Someone is in the river holding onto something.",
+   "spawn_s": 236.0,
+   "scene": "L25",
+   "direction": "",
+   "distance_m": 0.0,
+   "scene_spec": {
+    "id": "L25",
+    "name": "Rouge River",
+    "setting": "ground",
+    "mobile": 1,
+    "limited": 0,
+    "immobile": 0,
+    "occupants": 0,
+    "cars": 1,
+    "depth": "deep",
+    "motion": "flowing",
+    "priority": "P1",
+    "notes": "converted from C C1 (S3b) 2026-11-24; pool scene from C C1 (SC13)",
+    "direction": "",
+    "distance_m": 0.0,
+    "text": "Someone is in the river holding onto something."
    },
-   "truth": {
-    "people": 0,
-    "water_depth": "None",
-    "water_motion": "None",
-    "priority": "P4",
-    "water_scored": false,
-    "depth": "none",
-    "water": "none"
-   },
-   "spawn_s": 228
+   "received_s": 236.0
   }
  ],
  "hazards": [],
  "prompts": [],
- "spawn_note": "Ben 18 Nov: 3 calls at the start; C5 at 228 s, C1 at 236 s (tools/make_spawns.py)."
+ "spawn_note": "Ben 18 Nov: 3 calls at the start; C5 at 228 s, C1 at 236 s (tools/make_spawns.py).",
+ "edited": "Claude 2026-11-24 (balance edits)",
+ "received_note": "Ben 24 Nov: open calls received 8, 5 and 2.5 min before the start (C1-C3), same in every set (study.json spawns.received_before_s 120-600 s)."
 }

@@ -5,17 +5,18 @@ Scenario editor (Ben 23 Nov): build every call scene by hand, one call set at a 
     python3 tools/scenario_editor.py          # http://127.0.0.1:8771/
     bash tools/start_scenario_editor.sh       # server + browser window
 
-Separate from the study manager. Edits calls/sets/<SET>.json (the files the
-simulator, portal, grader and make_world.py already read), so nothing else in
-the pipeline changes. Per call:
-  scene     - template (what is there: car, people on a roof, bridge, ...),
-              people count, worst condition, water depth level, standing/flowing,
-              location (pool L01-L30, or a new location), scene offset
-  answers   - the answer key the grader uses: priority, people, water depth,
-              water motion, worst condition, whether water is scored. Filled from
-              the scene; can be changed.
-  dispatch  - the 911 text, dispatcher urgency rank, open at the start or
-              arriving at a time.
+Separate from the study manager. Scenes and scenarios (Ben 24 Nov): one fixed map; a scene is
+one call (pin + what is there), a scenario (call set) picks scenes and sets their order,
+arrival times and 911 text. Earlier wording:
+  Scenes    - calls/scenes.json, edited on the Scenes page: setting (roof, bridge,
+              ground, car), people per condition (mobile / limited / immobile;
+              car: occupants and number of cars), water depth none/low/medium/high,
+              standing/flowing, priority. The answer key follows from the scene
+              (ros_ws/.../scenes.py). Saving the library refreshes the scene copy in
+              every call set that uses it.
+  Call sets - calls/sets/<SET>.json: per call a scene, its location (pool pin),
+              compass direction + distance of the scene from the pin, the 911
+              text, dispatcher rank, open at the start or arriving at a time.
 Labels C1..Cn are re-assigned chronologically on save (as tools/make_spawns.py
 does). Set-level answer-key overrides in calls/key_overrides.json for a saved
 set are removed (the editor is then the source); by_scenario overrides are shown.
@@ -80,6 +81,8 @@ PRIO = ["P1", "P2", "P3", "P4"]
 _jobs = {}
 _lock = threading.Lock()
 sys.path.insert(0, os.path.join(REPO, "ros_ws", "src", "uav_control", "uav_control"))
+import scenes as SC  # noqa: E402
+LIB = os.path.join(REPO, "calls", "scenes.json")
 try:
     import study_config
 except Exception:
@@ -148,47 +151,20 @@ def category(depth, motion):
 
 
 def suggested_priority(c):
-    """Triage guide in the AI prompt / reporting guide: Critical P1 ... no action P4."""
-    t, w = c["truth"], (c.get("condition") or {}).get("worst", "none")
-    if t.get("people", 0) <= 0 or w == "none":
-        return "P4"
-    if w == "unresponsive" or (c.get("condition") or {}).get("in_water") or t.get("water") == "flowing":
-        return "P1"
-    if w == "immobile_responsive" or t.get("depth") in ("waist", "neck"):
-        return "P2"
-    return "P3"
+    """Priority is set by hand on the scene (Ben 24 Nov)."""
+    sp = SC.spec_for(c)
+    return sp["priority"] if sp else ""
 
 
-def check(c):
-    """Warnings that make a scene unanswerable or inconsistent."""
+def check(c, lib=None):
+    """Warnings that make a call unanswerable or inconsistent."""
     w = []
-    code, t, cond = c.get("scenario_code"), c.get("truth", {}), c.get("condition", {})
-    tpl = TEMPLATES.get(code)
-    n = t.get("people", 0)
-    if not tpl:
-        w.append(f"unknown scene template {code}")
-    elif tpl[2] == 0 and n:
-        w.append("template is an empty scene but people > 0")
-    elif tpl[2] == "n" and n <= 0:
-        w.append("template shows people but people = 0")
-    if n == 0 and cond.get("worst") not in (None, "none"):
-        w.append("nobody present: worst condition should be none")
-    if n > 0 and cond.get("worst") in (None, "none"):
-        w.append("people present: worst condition cannot be none")
-    if code == "S2d" and cond.get("worst") != "unresponsive":
-        w.append("S2d shows one person lying still: worst should be unresponsive")
-    if code == "S3b" and (t.get("water") != "flowing" or t.get("depth") not in ("waist", "neck")):
-        w.append("S3b (person in the water) needs flowing water, waist or neck deep")
-    if code in ("S1a",) and n > 4:
-        w.append("a car holds at most 4 occupants")
-    if t.get("depth") == "none" and t.get("water_motion") == "Flowing":
-        w.append("no water but motion = Flowing")
-    if t.get("water_scored") and n == 0 and code not in ("S1c", "S5a", "S5c", "S1a", "S1b", "S1d", "S5b"):
-        w.append("water scored but nothing in the scene shows the depth (no people or cars)")
-    if t.get("priority") and t.get("priority") != suggested_priority(c):
-        w.append(f"answer priority {t.get('priority')} differs from the guide ({suggested_priority(c)})")
-    if t.get("water_depth") != DEPTH_ANSWER.get(t.get("depth", "none")):
-        w.append(f"answer depth '{t.get('water_depth')}' differs from the scene ({DEPTH_ANSWER.get(t.get('depth'))})")
+    lib = SC.load_library() if lib is None else lib
+    sp = lib.get(c.get("location"))
+    if not sp:
+        w.append(f"location {c.get('location')} has no scene in the pool")
+    else:
+        w += SC.warnings(sp)
     if not str(c.get("details", "")).strip():
         w.append("no 911 text")
     return w
@@ -196,11 +172,12 @@ def check(c):
 
 def list_sets():
     out = []
+    lib = SC.load_library()
     for p in sorted(glob.glob(os.path.join(SETS, "*.json"))):
         d = rj(p, {}) or {}
         calls = d.get("calls", [])
         out.append({"id": os.path.basename(p)[:-5], "n": len(calls),
-                    "warnings": sum(len(check(c)) for c in calls)})
+                    "warnings": sum(len(check(c, lib)) for c in calls)})
     return out
 
 
@@ -209,14 +186,9 @@ def get_set(sid):
     d = rj(p)
     if d is None:
         raise ValueError(f"no set {sid}")
-    keys = rj(KEYS, {}) or {}
-    offs = rj(OFFS, {}) or {}
+    lib = SC.load_library()
     for c in d.get("calls", []):
-        c["_warnings"] = check(c)
-        c["_suggested_priority"] = suggested_priority(c)
-        c["_override"] = (keys.get(sid) or {}).get(c["call_id"])
-        c["_by_scenario"] = (keys.get("by_scenario") or {}).get(c.get("scenario_code"))
-        c["_offset"] = offs.get(f'{c.get("location")}/{c.get("scenario_code")}')
+        c["_warnings"] = check(c, lib)
     return d
 
 
@@ -231,20 +203,15 @@ def relabel(calls):
     return calls
 
 
-def clean_call(c):
-    t = c.setdefault("truth", {})
-    cond = c.setdefault("condition", {})
-    t["people"] = int(t.get("people") or 0)
-    if t.get("depth") not in DEPTHS:
-        t["depth"] = "none"
-    motion = t.get("water_motion") or ("Standing" if t["depth"] != "none" else "None")
-    t["water"] = category(t["depth"], motion)
-    cond["in_water"] = bool(cond.get("in_water"))
-    if cond.get("worst") not in WORST:
-        cond["worst"] = "none"
+def clean_call(c, lib=None):
+    lib = SC.load_library() if lib is None else lib
+    for k in ("truth", "condition", "urgency"):
+        c.pop(k, None)
+    sp = lib.get(c.get("location"))           # Ben 24 Nov: the scene belongs to the location
+    if sp:
+        c.update({"scene": sp["id"], "scene_spec": dict(sp), "scenario_code": sp["id"], "call_type": sp["setting"],
+                  "direction": sp["direction"], "distance_m": sp["distance_m"]})
     c["priority"] = int(c.get("priority") or 1)
-    c["urgency"] = t.get("priority") or c.get("urgency")
-    c["call_type"] = (c.get("scenario_code") or "S?")[:2]
     c["spawn_s"] = float(c.get("spawn_s") or 0.0)
     if c["spawn_s"] > 0:
         c["received_s"] = c["spawn_s"]
@@ -264,7 +231,8 @@ def save_set(body):
     d = dict(old)
     d["set_id"] = sid
     d.setdefault("_help", f"Study set {sid}. Edited with tools/scenario_editor.py.")
-    calls = [clean_call(dict(c)) for c in body.get("calls", [])]
+    lib = SC.load_library()
+    calls = [clean_call(dict(c), lib) for c in body.get("calls", [])]
     for c in calls:
         c["_old_id"] = c.get("call_id")
     d["calls"] = relabel(calls)
@@ -274,24 +242,15 @@ def save_set(body):
     d["route_order"] = [c["location"] for c in d["calls"]]
     d.setdefault("hazards", [])
     d.setdefault("prompts", [])
+    env = body.get("environment")                       # Ben 24 Nov: weather / time of this set
+    if isinstance(env, dict):
+        d["environment"] = {k: env[k] for k in ("time_of_day", "brightness", "spotlight", "rain", "wind_ms",
+                                                "wind_from_deg") if k in env}
+    elif env is None and "environment" in body:
+        d.pop("environment", None)
     d["edited"] = f"scenario_editor {datetime.now():%Y-%m-%d %H:%M}"
     backup(p)
     wj(p, d)
-    # offsets edited in the page
-    offs = rj(OFFS, {}) or {}
-    changed_offs = False
-    for c in body.get("calls", []):
-        o = c.get("_offset")
-        if isinstance(o, dict) and "east_m" in o and "north_m" in o:
-            k = f'{c.get("location")}/{c.get("scenario_code")}'
-            new = {"east_m": float(o["east_m"]), "north_m": float(o["north_m"]),
-                   "method": o.get("method", "editor"), "found": o.get("found", f"{datetime.now():%Y-%m-%d}")}
-            if offs.get(k) != new:
-                offs[k] = new
-                changed_offs = True
-    if changed_offs:
-        backup(OFFS)
-        wj(OFFS, offs, indent=2)
     keys = rj(KEYS, {}) or {}
     note = ""
     if sid in keys:
@@ -336,18 +295,125 @@ def add_location(body):
 
 def summary():
     rows = []
-    for s in list_sets():
-        d = rj(os.path.join(SETS, f"{s['id']}.json"), {}) or {}
+    lib = SC.load_library()
+    for s_ in list_sets():
+        d = rj(os.path.join(SETS, f"{s_['id']}.json"), {}) or {}
         cnt = {"depth": {}, "motion": {}, "worst": {}, "priority": {}, "type": {}}
         for c in d.get("calls", []):
-            t = c.get("truth", {})
-            for k, v in (("depth", t.get("depth", "none")), ("motion", t.get("water_motion", "None")),
-                         ("worst", (c.get("condition") or {}).get("worst", "none")),
-                         ("priority", t.get("priority", "?")),
-                         ("type", TEMPLATES.get(c.get("scenario_code"), ("?",))[0])):
+            sp = SC.spec_for(c, lib)
+            if not sp:
+                continue
+            key = SC.answer_key(sp)
+            for k, v in (("depth", sp["depth"]), ("motion", sp["motion"] if sp["depth"] != "none" else "-"),
+                         ("worst", key.get("worst", "-")), ("priority", sp["priority"]), ("type", key["scene_type"])):
                 cnt[k][v] = cnt[k].get(v, 0) + 1
-        rows.append({"id": s["id"], "n": s["n"], "warnings": s["warnings"], **cnt})
+        rows.append({"id": s_["id"], "n": s_["n"], "warnings": s_["warnings"], **cnt})
     return rows
+
+
+# ---------------------------------------------------------------- scene library (Ben 24 Nov)
+def _en(lat, lon, home):
+    import math
+    return ((lon - home["lon"]) * 111320.0 * math.cos(math.radians(home["lat"])), (lat - home["lat"]) * 111320.0)
+
+
+def scenes_get():
+    import math
+    lib = SC.load_library()
+    pool = {l["id"]: l for l in (rj(POOL, {}) or {}).get("locations", [])}
+    home = (rj(SCEN, {}) or {}).get("home") or {"lat": 42.32, "lon": -83.23}
+    use = {}
+    for p in sorted(glob.glob(os.path.join(SETS, "*.json"))):
+        for c in (rj(p, {}) or {}).get("calls", []):
+            use.setdefault(c.get("location"), []).append(f"{os.path.basename(p)[:-5]} {c.get('call_id')}")
+    pos = {}
+    for sid, s_ in lib.items():
+        l = pool.get(sid)
+        if l and l.get("lat") is not None:
+            e, n = _en(l["lat"], l["lon"], home)
+            pos[sid] = SC.scene_en(s_, e, n)
+    out = []
+    for sid, s_ in lib.items():
+        w = SC.warnings(s_)
+        if sid not in pool:
+            w.append("no pin in calls/pool.json")
+        for o, q in pos.items():
+            if o != sid and sid in pos and lib[o]["setting"] and \
+                    math.dist(pos[sid], q) < SC.footprint(s_) + SC.footprint(lib[o]):
+                w.append(f"overlaps scene {o} ({math.dist(pos[sid], q):.0f} m apart)")
+        l = pool.get(sid) or {}
+        out.append(dict(s_, _warnings=w, _key=SC.answer_key(s_), _used=use.get(sid, []), _lat=l.get("lat"),
+                        _lon=l.get("lon"), _label=l.get("label", ""), _r=SC.footprint(s_)))
+    return {"scenes": out}
+
+
+def scenes_set(body):
+    sc = [SC.clean(s_) for s_ in body.get("scenes", [])]
+    pool = rj(POOL, {}) or {}
+    locs = {l["id"]: l for l in pool.get("locations", [])}
+    bad = [s_["id"] for s_ in sc if s_["id"] not in locs]
+    if bad:
+        return {"ok": False, "out": "scenes without a pool location: " + ", ".join(bad)}
+    lib = {s_["id"]: s_ for s_ in sc}
+    backup(LIB)
+    wj(LIB, {"_help": "Scenes = the call pool: one scene per call location (calls/pool.json pins). "
+                      "Edit on the scenario editor's Scenes page; scenarios (calls/sets) pick scenes.", "scenes": sc})
+    ch_pool = False
+    for s_ in sc:                                  # the scene name is the pool label
+        l = locs[s_["id"]]
+        if s_["name"] and l.get("label") != s_["name"]:
+            l["label"] = l["landmark"] = s_["name"]
+            ch_pool = True
+    if ch_pool:
+        backup(POOL)
+        wj(POOL, pool, indent=2)
+    refreshed = []                       # keep the scene copy in every scenario current
+    for p in sorted(glob.glob(os.path.join(SETS, "*.json"))):
+        d = rj(p, {}) or {}
+        ch = False
+        for c in d.get("calls", []):
+            sp = lib.get(c.get("location"))
+            if sp and (c.get("scene_spec") != sp or c.get("direction") != sp["direction"]
+                       or c.get("distance_m") != sp["distance_m"]):
+                c.update({"scene": sp["id"], "scene_spec": dict(sp), "scenario_code": sp["id"], "call_type": sp["setting"],
+                          "direction": sp["direction"], "distance_m": sp["distance_m"]})
+                ch = True
+        if ch:
+            backup(p)
+            wj(p, d)
+            refreshed.append(os.path.basename(p)[:-5])
+    return {"ok": True, "out": f"Saved {len(sc)} scenes." +
+            (f" Updated {', '.join(refreshed)}; rebuild the worlds (Build all worlds)." if refreshed else "")}
+
+
+def pin_set(body):
+    """Move a scene's pin (all scenarios use it) or, with no id, create a new scene + pin."""
+    try:
+        lat, lon = round(float(body["lat"]), 7), round(float(body["lon"]), 7)
+    except Exception:
+        return {"ok": False, "out": "lat / lon"}
+    pool = rj(POOL, {}) or {}
+    locs = pool.setdefault("locations", [])
+    backup(POOL)
+    lid = body.get("id")
+    if lid and any(l["id"] == lid for l in locs):
+        for l in locs:
+            if l["id"] == lid:
+                l["lat"], l["lon"], l["source"] = lat, lon, "scenario_editor (pin moved)"
+        wj(POOL, pool, indent=2)
+        return {"ok": True, "id": lid, "out": f"Moved the pin of {lid} (every scenario using it). Build all worlds."}
+    n = max([int(l["id"][1:]) for l in locs if re.fullmatch(r"L\d+", l["id"])] + [0]) + 1
+    lid = f"L{n:02d}"
+    label = str(body.get("label") or lid)
+    locs.append({"id": lid, "landmark": label, "label": label, "call_type": None, "lat": lat, "lon": lon,
+                 "alt_m": 10, "source": "scenario_editor"})
+    wj(POOL, pool, indent=2)
+    d = rj(LIB, {}) or {}
+    s_ = SC.clean({"id": lid, "name": label, "setting": "ground", "depth": "none"})
+    d.setdefault("scenes", []).append(s_)
+    backup(LIB)
+    wj(LIB, d)
+    return {"ok": True, "id": lid, "out": f"New scene {lid} ({label}). Fill it in and Save scenes."}
 
 
 # ---------------------------------------------------------------- study design (Ben 24 Nov)
@@ -399,9 +465,10 @@ def design_get():
     if not spec:                                   # derive from the current file
         rows = (d.get("sequences") or {}).get("1", [])
         taus = sorted({r["tau_s"] for q in (d.get("sequences") or {}).values() for r in q if r.get("tau_s") is not None})
-        study = [r for r in rows if r.get("condition") != "baseline"]
+        study = [r for r in rows if r.get("condition") not in ("baseline", "training")]
         spec = {"tau_levels_s": taus, "control": any(r.get("condition") == "control" for r in rows),
-                "baseline_first": any(r.get("condition") == "baseline" for r in rows), "baseline_set": "BASELINE",
+                "baseline_first": any(r.get("condition") in ("baseline", "training") for r in rows),
+                "baseline_set": (d.get("training") or {}).get("call_set", "BASELINE"),
                 "sets": [r["call_set"] for r in study], "id_prefix": "P", "id_start": 101, "id_count": 25}
     return {"spec": spec, "current": {"sequences": d.get("sequences", {}), "assignment": d.get("participant_assignment", {})},
             "sets_available": [os.path.basename(p)[:-5] for p in sorted(glob.glob(os.path.join(SETS, "*.json")))]}
@@ -427,12 +494,12 @@ def design_make(spec):
     seqs, pairs = {}, {}
     for i, row in enumerate(W):
         blocks = []
-        if spec.get("baseline_first"):
-            blocks.append({"block": 1, "condition": "baseline", "tau_s": None, "call_set": spec.get("baseline_set", "BASELINE")})
+        if spec.get("baseline_first"):           # Ben 24 Nov: training block 0, outside the design
+            blocks.append({"block": 0, "condition": "training", "tau_s": None, "call_set": spec.get("baseline_set", "BASELINE")})
         for j, ci in enumerate(row):
             name, tau = conds[ci]
             cs = sets[L[i][j]]                      # call sets: a second, row-shuffled Williams square
-            blocks.append({"block": len(blocks) + 1, "condition": name, "tau_s": tau, "call_set": cs})
+            blocks.append({"block": j + 1, "condition": name, "tau_s": tau, "call_set": cs})
             pairs.setdefault(name, {}).setdefault(cs, 0)
             pairs[name][cs] += 1
         seqs[str(i + 1)] = blocks
@@ -488,6 +555,134 @@ def design_save(body):
                                "Restart the study manager to see the new participant list."}
 
 
+# ---------------------------------------------------------------- world map (Ben 24 Nov)
+GEO = os.path.join(REPO, "geo")
+FEAT = os.path.join(REPO, "calls", "world_features.json")
+DEFAULT_BLDG_H, LEVEL_H = 8.0, 3.2
+
+
+def _num(v):
+    try:
+        return float(str(v).split()[0].replace("m", ""))
+    except (ValueError, IndexError, TypeError):
+        return None
+
+
+_osm_cache = {}
+
+
+def osm_layers():
+    """OSM buildings (id, [[lat, lon]], height, source) and wood/forest areas from geo/osm.json."""
+    p = os.path.join(GEO, "osm.json")
+    if not os.path.exists(p):
+        return [], []
+    mt = os.path.getmtime(p)
+    if _osm_cache.get("mt") == mt:
+        return _osm_cache["b"], _osm_cache["f"]
+    el = json.load(open(p))["elements"]
+    nodes = {e["id"]: (e["lat"], e["lon"]) for e in el if e["type"] == "node" and "lat" in e}
+    bl, fo = [], []
+    for e in el:
+        t = e.get("tags", {})
+        if e["type"] != "way":
+            continue
+        pts = [[round(nodes[n][0], 7), round(nodes[n][1], 7)] for n in e.get("nodes", []) if n in nodes]
+        if len(pts) < 3:
+            continue
+        if "building" in t:
+            h = _num(t.get("height"))
+            src = "height" if h else None
+            if h is None and _num(t.get("building:levels")) is not None:
+                h, src = _num(t["building:levels"]) * LEVEL_H, "levels"
+            bl.append({"id": e["id"], "pts": pts, "h": round(h or DEFAULT_BLDG_H, 1), "src": src or "default"})
+        elif t.get("natural") == "wood" or t.get("landuse") == "forest":
+            fo.append(pts)
+    _osm_cache.update(mt=mt, b=bl, f=fo)
+    return bl, fo
+
+
+def features_get():
+    f = rj(FEAT, None) or {"forests": [], "osm_forest": {"enabled": False, "density_per_ha": 100},
+                           "buildings_added": [], "building_heights": {}, "buildings_removed": [],
+                           "tree_clear_m": 30, "max_trees": 6000, "seed": 1, "car_lots": [], "street_parking": []}
+    return f
+
+
+def world_get():
+    meta = rj(os.path.join(GEO, "geo_meta.json"), {}) or {}
+    sc = rj(SCEN, {}) or {}
+    tiles = [{"url": "/geo/" + t["file"], "bbox": t.get("bbox_lonlat")} for t in meta.get("tiles", []) if t.get("bbox_lonlat")]
+    bl, fo = osm_layers()
+    return {"home": sc.get("home"), "tiles": tiles, "buildings": bl, "osm_forests": fo, "features": features_get()}
+
+
+def features_set(body):
+    f = body.get("features")
+    if not isinstance(f, dict):
+        return {"ok": False, "out": "no features"}
+    for fr in f.get("forests", []) + f.get("car_lots", []):
+        if len(fr.get("pts", [])) < 3:
+            return {"ok": False, "out": "a forest or car lot needs at least 3 points"}
+    for st in f.get("street_parking", []):
+        if len(st.get("pts", [])) < 2:
+            return {"ok": False, "out": "street parking needs at least 2 points"}
+    backup(FEAT)
+    f["_help"] = ("World features drawn in the scenario editor (forests, added buildings, height overrides, "
+                  "removed OSM buildings). Used by tools/make_world.py for every call set: rebuild all worlds after a change.")
+    wj(FEAT, f, indent=1)
+    return {"ok": True, "out": f"Saved {len(f.get('forests', []))} forests, {len(f.get('car_lots', []))} car lots, "
+                               f"{len(f.get('street_parking', []))} parking streets, {len(f.get('buildings_added', []))} added "
+                               f"buildings, {len(f.get('building_heights', {}))} height changes, "
+                               f"{len(f.get('buildings_removed', []))} removed. Press 'Build all worlds' to apply."}
+
+
+def place_call(body):
+    """Put a call exactly at a map point: move its pool location there if no other call in any set
+    uses it, else create a new pool location. The scene is then built at the pin (offset 0)."""
+    try:
+        lat, lon = float(body["lat"]), float(body["lon"])
+    except Exception:
+        return {"ok": False, "out": "lat / lon"}
+    loc, sid, idx = body.get("location"), body.get("set_id"), body.get("index")
+    users = 0
+    for p in glob.glob(os.path.join(SETS, "*.json")):
+        d = rj(p, {}) or {}
+        for i, c in enumerate(d.get("calls", [])):
+            if c.get("location") == loc and not (os.path.basename(p)[:-5] == sid and i == idx):
+                users += 1
+    pool = rj(POOL, {}) or {}
+    locs = pool.setdefault("locations", [])
+    backup(POOL)
+    if loc and users == 0 and any(l["id"] == loc for l in locs):
+        for l in locs:
+            if l["id"] == loc:
+                l["lat"], l["lon"], l["source"] = round(lat, 7), round(lon, 7), "scenario_editor (placed)"
+        wj(POOL, pool, indent=2)
+        return {"ok": True, "id": loc, "out": f"Moved {loc} to the clicked point."}
+    n = max([int(l["id"][1:]) for l in locs if re.fullmatch(r"L\d+", l["id"])] + [0]) + 1
+    lid = f"L{n:02d}"
+    locs.append({"id": lid, "landmark": body.get("label") or lid, "label": body.get("label") or lid, "call_type": None,
+                 "lat": round(lat, 7), "lon": round(lon, 7), "alt_m": 10, "source": "scenario_editor (placed)"})
+    wj(POOL, pool, indent=2)
+    return {"ok": True, "id": lid, "out": f"New location {lid} at the clicked point" +
+            (f" ({loc} is used by {users} other call(s), so it was not moved)." if loc else ".")}
+
+
+def build_all():
+    with _lock:
+        j = _jobs.get("build")
+        if j and j["proc"].poll() is None:
+            return {"ok": False, "out": "a build is already running"}
+        os.makedirs(LOGS, exist_ok=True)
+        log = os.path.join(LOGS, "scenario_build.log")
+        sets = [os.path.basename(p)[:-5] for p in sorted(glob.glob(os.path.join(SETS, "*.json")))]
+        cmd = " && ".join(f"python3 tools/make_world.py {s}" for s in sets) + " && python3 tools/make_tasks.py"
+        proc = subprocess.Popen(["bash", "-c", cmd], cwd=REPO, stdout=open(log, "w"), stderr=subprocess.STDOUT,
+                                start_new_session=True)
+        _jobs["build"] = {"proc": proc, "log": log, "started": time.time(), "set": "all"}
+    return {"ok": True, "out": f"Building {len(sets)} worlds ({', '.join(sets)})."}
+
+
 def build(sid):
     if not re.fullmatch(r"[A-Za-z0-9_]+", sid):
         return {"ok": False, "out": "bad set id"}
@@ -517,12 +712,35 @@ def build_status():
     return {"set": j["set"], "running": rc is None, "rc": rc, "elapsed_s": round(time.time() - j["started"]), "log": tail}
 
 
+def close_window():
+    """'Close editor' button (Ben 24 Nov): the kiosk window has no title bar, so the server
+    closes its browser (profile uav_editor_profile); the editor server keeps running."""
+    def worker():
+        time.sleep(0.5)
+        for d in os.listdir("/proc"):
+            if not d.isdigit() or int(d) == os.getpid():
+                continue
+            try:
+                cmd = open(f"/proc/{d}/cmdline", "rb").read()
+            except Exception:
+                continue
+            if b"uav_editor_profile" in cmd:
+                try:
+                    os.kill(int(d), 15)
+                except Exception:
+                    pass
+    threading.Thread(target=worker, daemon=True).start()
+    return {"ok": True, "out": "Closing the editor window."}
+
+
 def meta():
     pool = rj(POOL, {}) or {}
     sc = rj(SCEN, {}) or {}
     home = sc.get("home") or {}
-    return {"templates": TEMPLATES, "depths": DEPTHS, "depth_answer": DEPTH_ANSWER, "worst": WORST,
-            "priorities": PRIO, "locations": pool.get("locations", []),
+    return {"settings": SC.SETTINGS, "depths": SC.DEPTHS, "motions": SC.MOTIONS, "worst": SC.WORST,
+            "priorities": SC.PRIORITIES, "priority_label": SC.PRIORITY_LABEL, "directions": SC.DIRECTIONS,
+            "max_people": SC.MAX_PEOPLE, "max_cars": SC.MAX_CARS, "per_car": SC.PER_CAR,
+            "scenes": list(SC.load_library().values()), "locations": pool.get("locations", []),
             "home": {"lat": home.get("lat"), "lon": home.get("lon")}}
 
 
@@ -544,6 +762,17 @@ class H(BaseHTTPRequestHandler):
         try:
             if p in ("/", "/index.html"):
                 return self._send(open(PAGE, "rb").read(), ctype="text/html; charset=utf-8")
+            if p.startswith("/geo/") and ".." not in p and p.lower().endswith((".jpg", ".jpeg", ".png")):
+                fp = os.path.join(GEO, p[5:])
+                if os.path.isfile(fp):
+                    return self._send(open(fp, "rb").read(), ctype="image/jpeg" if fp.lower().endswith(("jpg", "jpeg")) else "image/png")
+            if p.startswith("/vendor/") and ".." not in p:      # Leaflet + Leaflet.draw, shipped with the editor
+                fp = os.path.join(os.path.dirname(os.path.abspath(__file__)), p[1:])
+                if os.path.isfile(fp):
+                    ct = {"js": "application/javascript", "css": "text/css", "png": "image/png", "svg": "image/svg+xml"}.get(fp.rsplit(".", 1)[-1], "application/octet-stream")
+                    return self._send(open(fp, "rb").read(), ctype=ct)
+            if p == "/api/world":
+                return self._send(world_get())
             if p == "/api/meta":
                 return self._send(meta())
             if p == "/api/sets":
@@ -554,6 +783,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(build_status())
             if p == "/api/timing":
                 return self._send(timing_get())
+            if p == "/api/scenes":
+                return self._send(scenes_get())
             if p == "/api/design":
                 return self._send(design_get())
             m = re.match(r"^/api/set/(\w+)$", p)
@@ -570,9 +801,18 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/save":
                 return self._send(save_set(body))
             if p == "/api/check":                     # live warnings while editing (nothing saved)
-                return self._send([{"w": check(clean_call(json.loads(json.dumps(c)))),
-                                    "sp": suggested_priority(clean_call(json.loads(json.dumps(c))))}
+                lib = SC.load_library()
+                return self._send([{"w": check(clean_call(json.loads(json.dumps(c)), lib), lib)}
                                    for c in body.get("calls", [])])
+            if p == "/api/scenes":
+                return self._send(scenes_set(body))
+            if p == "/api/pin":
+                return self._send(pin_set(body))
+            if p == "/api/close_window":
+                return self._send(close_window())
+            if p == "/api/scene_preview":             # answer key + warnings while editing (nothing saved)
+                return self._send({"scenes": [{"_key": SC.answer_key(x), "_warnings": SC.warnings(SC.clean(x))}
+                                              for x in body.get("scenes", [])]})
             if p == "/api/new_set":
                 return self._send(new_set(body))
             if p == "/api/location":
@@ -581,6 +821,12 @@ class H(BaseHTTPRequestHandler):
                 return self._send(build(str(body.get("set_id"))))
             if p == "/api/timing":
                 return self._send(timing_set(body))
+            if p == "/api/features":
+                return self._send(features_set(body))
+            if p == "/api/place":
+                return self._send(place_call(body))
+            if p == "/api/build_all":
+                return self._send(build_all())
             if p == "/api/design/preview":
                 return self._send(design_preview(body))
             if p == "/api/design":

@@ -4,13 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EGLe Scenario Editor</title>
+<link rel="stylesheet" href="/vendor/leaflet.css">
+<link rel="stylesheet" href="/vendor/leaflet.draw.css">
+<script src="/vendor/leaflet.js"></script>
+<script src="/vendor/leaflet.draw.js"></script>
 <style>
 :root{--bg:#11151a;--panel:#1a2027;--line:#2b333d;--text:#e4e8ec;--mute:#8b96a3;--acc:#5aa7e6;--ok:#4cc28a;--warn:#e6b14c;--bad:#e5645a;--mono:ui-monospace,Menlo,Consolas,monospace}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{display:flex;gap:14px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line);background:#0c0f13;position:sticky;top:0;z-index:3}
 header h1{font-size:15px;margin:0}
-.wrap{display:grid;grid-template-columns:250px 1fr 420px;gap:12px;padding:12px;height:calc(100vh - 47px)}
+.wrap{display:grid;grid-template-columns:250px 1fr 1.15fr;gap:12px;padding:12px;height:calc(100vh - 47px)}
 section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;min-height:0}
 h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:0 0 8px}
 select,input,textarea{background:#0e1216;color:var(--text);border:1px solid var(--line);border-radius:5px;padding:4px 6px;font:inherit;width:100%}
@@ -34,18 +38,22 @@ button.b:hover{border-color:var(--acc)}button.go{background:#1d4a33;border-color
 .out{white-space:pre-wrap;font:12px/1.35 var(--mono);background:#0b0e11;border-radius:5px;padding:6px 8px;margin-top:8px;max-height:220px;overflow:auto}
 .out:empty{display:none}.bad{color:#f3a59e}
 table{border-collapse:collapse;width:100%;font-size:12px}td,th{padding:2px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
-canvas{width:100%;background:#0e1216;border-radius:6px}
 .toolbar{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.leaflet-container{background:#0e1216;font:13px system-ui}.leaflet-popup-content{color:#1c232b}.leaflet-popup-content input{width:auto;color:#1c232b;background:#fff;border:1px solid #bbb}
+.ctip{background:#11151a;color:#e4e8ec;border:1px solid #5aa7e6;font-weight:600}
+.ptip{background:rgba(17,21,26,.75);color:#c9d2da;border:1px solid #556;font-size:10px;padding:0 3px;box-shadow:none}.badge{display:inline-block}
 </style>
 </head>
 <body>
-<header><h1>EGLe Scenario Editor</h1><span id="cur" class="muted"></span><span id="dirty" class="badge" hidden>unsaved</span></header>
+<header><h1>EGLe Scenario Editor</h1><span id="cur" class="muted"></span><span id="dirty" class="badge" hidden>unsaved</span>
+  <button class="b del" style="margin-left:auto" onclick="closeEditor()">Close editor</button></header>
 <div class="wrap">
   <section>
+    <button class="b go" style="width:100%;margin-bottom:8px" onclick="openScenes()">Scenes (all calls, one map)</button>
     <button class="b go" style="width:100%;margin-bottom:12px" onclick="openDesign()">Study design (τ levels, block order, IDs)</button>
-    <h2>Call sets</h2>
+    <h2>Scenarios (call sets)</h2>
     <div id="sets"></div>
-    <label style="margin-top:12px">New set</label>
+    <label style="margin-top:12px">New scenario</label>
     <div class="two"><input id="nsid" placeholder="e.g. F"><select id="ncopy"><option value="">empty</option></select></div>
     <button class="b" style="margin-top:6px;width:100%" onclick="newSet()">Create</button>
     <h2 style="margin-top:16px">Timing (all sets)</h2>
@@ -67,21 +75,47 @@ canvas{width:100%;background:#0e1216;border-radius:6px}
       <button class="b" onclick="addCall()">+ Add call</button>
       <button class="b go" onclick="save()">Save set</button>
       <button class="b" onclick="buildWorld()">Build world</button>
-      <span class="muted small" style="align-self:center">Labels C1… are re-assigned by arrival time on save. Build the world after saving.</span>
+      <span class="muted small" style="align-self:center">A scenario picks scenes (calls) and sets their arrival time and 911 text. Labels C1… are re-assigned by arrival time on save. Build the world after saving.</span>
     </div>
     <div id="out" class="out"></div>
+    <div class="call" id="envbox" style="padding:10px" hidden>
+      <div class="row" style="align-items:center;gap:10px"><b>Weather &amp; time</b>
+        <label style="display:inline;margin:0"><input type="checkbox" style="width:auto" id="e_on" onchange="envEdit()"> set for this set (off = old look: night, spotlight, moderate rain, calm)</label></div>
+      <div class="cb" style="grid-template-columns:repeat(6,1fr);padding:6px 0 0" id="e_fields">
+        <div><label>Time of day</label><select id="e_time" onchange="envTime()"><option>day</option><option>dusk</option><option>night</option></select></div>
+        <div><label>Brightness <span id="e_bv"></span>%</label><input id="e_b" type="range" min="0" max="100" oninput="envEdit()"></div>
+        <div><label>Drone spotlight</label><select id="e_spot" onchange="envEdit()"><option value="1">on</option><option value="0">off</option></select></div>
+        <div><label>Rain</label><select id="e_rain" onchange="envEdit()"><option>none</option><option>light</option><option>moderate</option><option>heavy</option></select></div>
+        <div><label>Wind (m/s, max 5)</label><input id="e_ws" max="5" step="0.5" title="0-5 m/s (Ben 24 Nov: stronger wind makes the battery unusable)" type="number" min="0" oninput="envEdit()"></div>
+        <div><label>Wind from (deg, 270 = west)</label><input id="e_wd" type="number" min="0" max="359" step="5" oninput="envEdit()"></div>
+      </div>
+      <div class="small muted">Brightness darkens the camera view and the world light; wind changes battery use only (the drone stays stable); the AI is told the wind.</div>
+    </div>
     <div id="calls"></div>
   </section>
 
   <section>
     <h2>Map</h2>
-    <canvas id="map" width="800" height="800"></canvas>
-    <div class="small muted">● call of this set (selected = blue) · · pool location · ■ home. Click a pool point to put the selected call there.</div>
-    <h2 style="margin-top:12px">New location</h2>
-    <div class="two"><input id="nlat" placeholder="lat"><input id="nlon" placeholder="lon"></div>
-    <input id="nlab" placeholder="label (place name)" style="margin-top:6px">
-    <button class="b" style="margin-top:6px;width:100%" onclick="addLoc()">Add to pool</button>
-    <div id="lout" class="out"></div>
+    <div class="toolbar" style="margin-bottom:6px">
+      <button class="b" id="mPlace" onclick="setMode('place')">Move pin of selected</button>
+      <button class="b" id="mNew" onclick="setMode('new')">+ New scene</button>
+      <button class="b" onclick="drawPoly('forest')">+ Forest</button>
+      <button class="b" onclick="drawPoly('building')">+ Building</button>
+      <button class="b" onclick="drawPoly('lot')">+ Car lot</button>
+      <button class="b" onclick="drawLine()">+ Street parking</button>
+      <button class="b go" onclick="saveFeatures()">Save map</button>
+      <button class="b" onclick="buildAll()">Build all worlds</button>
+    </div>
+    <div class="toolbar small" style="margin-bottom:6px;align-items:center">
+      <label style="display:inline"><input type="checkbox" style="width:auto" id="fOsm" onchange="F.osm_forest.enabled=this.checked;mapDirty()"> fill OSM woods</label>
+      <span>density/ha <input id="fOsmD" type="number" style="width:70px" onchange="F.osm_forest.density_per_ha=Number(this.value);mapDirty()"></span>
+      <span>tree-free radius at calls (m) <input id="fClear" type="number" style="width:60px" onchange="F.tree_clear_m=Number(this.value);mapDirty()"></span>
+      <span>max trees <input id="fMax" type="number" style="width:80px" onchange="F.max_trees=Number(this.value);mapDirty()"></span>
+      <span id="mDirty" class="badge" hidden>map unsaved</span>
+    </div>
+    <div id="lmap" style="height:calc(100vh - 330px);min-height:420px;border-radius:6px"></div>
+    <div class="small muted" id="mhelp">One map for every scenario. Every scene is shown: pin (small dot, call ID) and the scene footprint (circle, where it is built). Grey = not in this scenario, orange = in this scenario, blue = selected; red outline = overlaps another scene. Click a scene to select it. "+ New scene", then click the map, adds a call location. Car lots (grey) and street parking (dashed) fill with random parked cars.</div>
+    <div id="mout" class="out"></div>
     <h2 style="margin-top:12px">Build log</h2>
     <div id="blog" class="out"></div>
   </section>
@@ -107,12 +141,12 @@ async function saveTiming(){const pair=v=>v.split(',').map(x=>Number(x.trim()));
 let D=null;
 async function openDesign(){if(dirty&&!confirm('Discard unsaved changes?'))return;setDirty(false);
   D=await j('/api/design');const sp=D.spec;sid=null;loadSets();$('cur').textContent='Study design';
-  $('toolbar').hidden=true;$('calls').hidden=true;$('out').textContent='';$('design').hidden=false;
+  $('toolbar').hidden=true;$('calls').hidden=true;$('envbox').hidden=true;$('out').textContent='';$('design').hidden=false;
   $('design').innerHTML=`<h2>Study design</h2>
   <p class="small muted">Generates calls/sequences.json: block order per sequence (Williams design, balanced for carry-over) and the participant → sequence assignment. Baseline stays first. Previous designs (pilot) are kept in the file's history.</p>
   <div class="two"><div><label>τ levels (s, comma-separated)</label><input id="d_tau" value="${esc((sp.tau_levels_s||[]).join(', '))}"></div>
    <div><label>Options</label><label><input type="checkbox" style="width:auto" id="d_ctl" ${sp.control?'checked':''}> include control (no AI)</label>
-   <label><input type="checkbox" style="width:auto" id="d_bl" ${sp.baseline_first?'checked':''}> baseline block first, set <input id="d_bls" style="width:120px" value="${esc(sp.baseline_set||'BASELINE')}"></label></div></div>
+   <label><input type="checkbox" style="width:auto" id="d_bl" ${sp.baseline_first?'checked':''}> training block 0 before block 1 (not part of the design), set <input id="d_bls" style="width:120px" value="${esc(sp.baseline_set||'BASELINE')}"></label></div></div>
   <label>Call sets for the study blocks, one per condition (comma-separated) — available: ${esc(D.sets_available.join(', '))}</label><input id="d_sets" value="${esc((sp.sets||[]).join(', '))}">
   <div class="two"><div><label>Participant IDs: prefix / first number</label><div class="two"><input id="d_pre" value="${esc(sp.id_prefix||'P')}"><input id="d_start" type="number" value="${sp.id_start||101}"></div></div>
    <div><label>Number of participants</label><input id="d_cnt" type="number" value="${sp.id_count||25}"></div></div>
@@ -135,107 +169,241 @@ function show(r){if(!r.ok)return;const seq=r.sequences,ks=Object.keys(seq);
   const sets=[...new Set(Object.values(r.pairing).flatMap(o=>Object.keys(o)))].sort();
   h+='<table><tr><th></th>'+sets.map(x=>`<th>${esc(x)}</th>`).join('')+'</tr>'+Object.entries(r.pairing).map(([c,o])=>`<tr><td>${esc(c)}</td>`+sets.map(x=>`<td>${o[x]||''}</td>`).join('')+'</tr>').join('')+'</table>';
   $('d_prev').innerHTML=h;}
-async function init(){M=await j('/api/meta');loadTiming();await loadSets();const s=await j('/api/sets');if(s.length)openSet(s.find(x=>x.id==='A')?'A':s[0].id);}
+async function init(){M=await j('/api/meta');await loadSL();loadTiming();await loadSets();const s=await j('/api/sets');if(s.length)openSet(s.find(x=>x.id==='A')?'A':s[0].id);}
+async function loadSL(){SL=(await j('/api/scenes')).scenes;}
 async function loadSets(){const s=await j('/api/sets');
   $('sets').innerHTML=s.map(x=>`<div class="set ${x.id===sid?'on':''}" onclick="openSet('${x.id}')"><span>${x.id} <span class="muted small">${x.n} calls</span></span>
    <span class="badge ${x.warnings?'':'ok'}">${x.warnings?x.warnings+' ⚠':'ok'}</span></div>`).join('');
   $('ncopy').innerHTML='<option value="">empty</option>'+s.map(x=>`<option>${x.id}</option>`).join('');
   const sm=await j('/api/summary');const f=o=>Object.entries(o).map(([k,v])=>`${k} ${v}`).join(', ');
-  $('summ').innerHTML='<table><tr><th>Set</th><th>Depth · motion · worst · priority · type</th></tr>'+sm.map(r=>
+  $('summ').innerHTML='<table><tr><th>Set</th><th>Depth · motion · worst · priority · scene type</th></tr>'+sm.map(r=>
    `<tr><td>${r.id}</td><td>${esc(f(r.depth))}<br>${esc(f(r.motion))}<br>${esc(f(r.worst))}<br>${esc(f(r.priority))}<br><span class="muted">${esc(f(r.type))}</span></td></tr>`).join('')+'</table>';}
-async function openSet(id){if(dirty&&!confirm('Discard unsaved changes?'))return;
+const TB={day:100,dusk:55,night:25};
+function envShow(){const e=S.environment;$('envbox').hidden=false;$('e_on').checked=!!e;$('e_fields').style.opacity=e?1:0.4;
+  const t=(e&&e.time_of_day)||'night';$('e_time').value=t;$('e_b').value=e&&e.brightness!=null?e.brightness:TB[t];$('e_bv').textContent=$('e_b').value;
+  $('e_spot').value=(e&&e.spotlight!=null?e.spotlight:t!=='day')?'1':'0';$('e_rain').value=(e&&e.rain)||'moderate';
+  $('e_ws').value=e&&e.wind_ms!=null?e.wind_ms:0;$('e_wd').value=e&&e.wind_from_deg!=null?e.wind_from_deg:270;}
+function envTime(){$('e_b').value=TB[$('e_time').value];$('e_spot').value=$('e_time').value==='day'?'0':'1';envEdit();}
+function envEdit(){$('e_bv').textContent=$('e_b').value;$('e_fields').style.opacity=$('e_on').checked?1:0.4;
+  S.environment=$('e_on').checked?{time_of_day:$('e_time').value,brightness:Number($('e_b').value),spotlight:$('e_spot').value==='1',
+    rain:$('e_rain').value,wind_ms:Math.min(5,Math.max(0,Number($('e_ws').value)||0)),wind_from_deg:Number($('e_wd').value)||0}:null;setDirty(true);}
+async function openSet(id){if((dirty||sdirty)&&!confirm('Discard unsaved changes?'))return;if(sdirty)await loadSL();sdirty=false;view='set';
   $('design').hidden=true;$('toolbar').hidden=false;$('calls').hidden=false;
-  S=await j('/api/set/'+id);sid=id;sel=0;setDirty(false);$('cur').textContent='Set '+id;$('out').textContent='';render();loadSets();}
+  S=await j('/api/set/'+id);sid=id;sel=0;envShow();setDirty(false);$('cur').textContent='Set '+id;$('out').textContent='';render();loadSets();}
 
-function tplLabel(k){const t=M.templates[k];return `${k} · ${t[0]} — ${t[1]}`;}
+let view='set',selS=0;
+const scOf=id=>(SL||[]).find(z=>z.id===id);
+function scLabel(id){const x=scOf(id);return x?`${id} · ${x.name||''} · ${x.setting}`:`${id||'—'} (no scene)`;}
+function scSummary(x){if(!x)return 'no scene for this location';const n=x.setting==='car'?x.occupants:x.mobile+x.limited+x.immobile;
+  const who=x.setting==='car'?`${x.occupants} in ${x.cars} car(s)`:['mobile','limited','immobile'].filter(k=>x[k]).map(k=>x[k]+' '+k).join(', ');
+  return `${x.setting} · ${n?who:'nobody'} · water ${x.depth}${x.depth!=='none'?' '+x.motion:''} · ${M.priority_label[x.priority]} (${x.priority}) · ${x.direction?x.distance_m+' m '+x.direction+' of the pin':'at the pin'}`;}
 function render(){
-  $('calls').innerHTML=S.calls.map((c,i)=>{const t=c.truth||{},co=c.condition||{};const loc=M.locations.find(l=>l.id===c.location);
+  $('calls').innerHTML=S.calls.map((c,i)=>{const x=scOf(c.location);
    const late=(c.spawn_s||0)>0;const wl=c._warnings||[];
    return `<div class="call ${i===sel?'sel':''}" id="call${i}">
-   <div class="ch" onclick="pick(${i})"><b>${esc(c.call_id||'new')}</b><span>${esc(c.scenario_code)} · ${esc(loc?loc.label:c.location)}</span>
-    <span class="muted small">${late?'arrives at '+c.spawn_s+' s':'open at start'} · answer ${esc(t.priority)}</span>
+   <div class="ch" onclick="pick(${i})"><b>${esc(c.call_id||'new')}</b><span>${esc(c.location)} · ${esc(x?x.name:'')}</span>
+    <span class="muted small">${late?'arrives at '+c.spawn_s+' s':'open at start'} · ${esc(x?M.priority_label[x.priority]:'')}</span>
     <span style="margin-left:auto" class="badge ${wl.length?'':'ok'}">${wl.length?wl.length+' ⚠':'ok'}</span></div>
-   <div class="cb">
+   <div class="cb" style="grid-template-columns:1fr 1.4fr">
     <fieldset><legend>Scene</legend>
-     <label>Template (what is there)</label><select data-i="${i}" data-k="scenario_code">${opt(Object.keys(M.templates),c.scenario_code,tplLabel)}</select>
-     <div class="two"><div><label>People</label><input type="number" min="0" max="12" data-i="${i}" data-k="truth.people" value="${t.people??0}"></div>
-      <div><label>Worst condition</label><select data-i="${i}" data-k="condition.worst">${opt(M.worst,co.worst)}</select></div></div>
-     <div class="two"><div><label>Water level</label><select data-i="${i}" data-k="truth.depth">${opt(M.depths,t.depth||'none')}</select></div>
-      <div><label>Motion</label><select data-i="${i}" data-k="truth.water_motion">${opt(['None','Standing','Flowing'],t.water_motion||'None')}</select></div></div>
-     <label><input type="checkbox" style="width:auto" data-i="${i}" data-k="condition.in_water" ${co.in_water?'checked':''}> someone is in the water</label>
+     <select data-i="${i}" data-k="location">${opt(SL.map(z=>z.id),c.location,scLabel)}</select>
+     <div class="small" style="margin-top:6px">${esc(scSummary(x))}</div>
+     <div class="two" style="margin-top:8px"><button class="b" onclick="editScene('${esc(c.location)}')">Edit scene</button><button class="b del" onclick="delCall(${i})">Remove call</button></div>
     </fieldset>
-    <fieldset><legend>Location &amp; dispatch</legend>
-     <label>Location</label><select data-i="${i}" data-k="location">${opt(M.locations.map(l=>l.id),c.location,id=>{const l=M.locations.find(x=>x.id===id);return id+' · '+(l?l.label:'');})}</select>
-     <div class="two"><div><label>Scene offset E (m)</label><input data-i="${i}" data-k="_offset.east_m" value="${c._offset?c._offset.east_m:''}" placeholder="auto"></div>
-      <div><label>Offset N (m)</label><input data-i="${i}" data-k="_offset.north_m" value="${c._offset?c._offset.north_m:''}" placeholder="auto"></div></div>
+    <fieldset><legend>In this scenario</legend>
      <label>911 call text</label><textarea data-i="${i}" data-k="details">${esc(c.details)}</textarea>
-     <div class="two"><div><label>Arrives at (s, 0 = open)</label><input type="number" min="0" data-i="${i}" data-k="spawn_s" value="${c.spawn_s||0}"></div>
-      <div><label>Received before start (s)</label><input type="number" min="0" data-i="${i}" data-k="_recv" value="${late?'':Math.abs(c.received_s||0)}" ${late?'disabled':''}></div></div>
-     <label>Dispatcher rank (1 = most urgent)</label><input type="number" min="1" data-i="${i}" data-k="priority" value="${c.priority||1}">
-    </fieldset>
-    <fieldset><legend>Correct answers</legend>
-     <div class="two"><div><label>Priority</label><select data-i="${i}" data-k="truth.priority">${opt(M.priorities,t.priority)}</select></div>
-      <div><label>Guide says</label><input disabled value="${esc(c._suggested_priority||'')}"></div></div>
-     <label>Water depth answer</label><select data-i="${i}" data-k="truth.water_depth">${opt(Object.values(M.depth_answer),t.water_depth)}</select>
-     <label><input type="checkbox" style="width:auto" data-i="${i}" data-k="truth.water_scored" ${t.water_scored?'checked':''}> water depth is scored</label>
-     <div class="small muted" style="margin-top:4px">People, worst condition and motion above are both the scene and the answer.</div>
-     ${c._by_scenario?`<div class="small" style="color:var(--warn)">Grader override for ${esc(c.scenario_code)} in every set: ${esc(JSON.stringify(c._by_scenario))}</div>`:''}
-     <div class="two" style="margin-top:8px"><button class="b" onclick="fillAnswers(${i})">Answers from scene</button><button class="b del" onclick="delCall(${i})">Delete call</button></div>
+     ${x&&x.text&&x.text!==c.details?`<button class="b small" style="margin-top:4px" onclick="useText(${i})">Use the scene's default text</button>`:''}
+     <div class="cb" style="grid-template-columns:1fr 1fr 1fr;padding:6px 0 0;gap:6px">
+      <div><label>Arrives at (s, 0 = open)</label><input type="number" min="0" data-i="${i}" data-k="spawn_s" value="${c.spawn_s||0}"></div>
+      <div><label>Received before start (s)</label><input type="number" min="0" data-i="${i}" data-k="_recv" value="${late?'':Math.abs(c.received_s||0)}" ${late?'disabled':''}></div>
+      <div><label>Dispatcher rank (1 = first)</label><input type="number" min="1" data-i="${i}" data-k="priority" value="${c.priority||1}"></div></div>
     </fieldset>
    </div>
    <div class="warn">${wl.map(w=>`<div>${esc(w)}</div>`).join('')}</div></div>`}).join('')||'<div class="muted">No calls. Add one.</div>';
-  document.querySelectorAll('[data-k]').forEach(el=>el.addEventListener('change',onEdit));
+  document.querySelectorAll('#calls [data-k]').forEach(el=>el.addEventListener('change',onEdit));
   drawMap();}
+function useText(i){S.calls[i].details=scOf(S.calls[i].location).text;setDirty(true);recheck();}
+async function closeEditor(){if((dirty||mdirty||sdirty)&&!confirm('Close with unsaved changes?'))return;window.onbeforeunload=null;
+  dirty=false;mdirty=false;sdirty=false;await post('/api/close_window',{});}
 function pick(i){sel=i;document.querySelectorAll('.call').forEach((e,k)=>e.classList.toggle('sel',k===i));drawMap();}
 function setPath(o,path,v){const ks=path.split('.');let x=o;for(const k of ks.slice(0,-1)){x[k]=x[k]||{};x=x[k];}x[ks[ks.length-1]]=v;}
 async function onEdit(e){const el=e.target,i=+el.dataset.i,k=el.dataset.k,c=S.calls[i];let v=el.type==='checkbox'?el.checked:el.value;
-  if(['truth.people','spawn_s','priority'].includes(k))v=Number(v)||0;
-  if(k==='_recv'){c.received_s=-Math.abs(Number(v)||0);}
-  else if(k.startsWith('_offset.')){if(v===''){c._offset=null;}else{c._offset=c._offset||{east_m:0,north_m:0};c._offset[k.split('.')[1]]=Number(v);}}
-  else setPath(c,k,v);
-  if(k==='truth.depth'&&v==='none')c.truth.water_motion='None';
-  if(k==='truth.depth'&&v!=='none'&&c.truth.water_motion==='None')c.truth.water_motion='Standing';
-  if(k==='truth.depth')c.truth.water_depth=M.depth_answer[v];
-  if(k==='truth.people'&&v===0)c.condition.worst='none';
-  if(k==='truth.people'&&v>0&&c.condition.worst==='none')c.condition.worst='mobile';
+  if(['spawn_s','priority'].includes(k))v=Number(v)||0;
+  if(k==='_recv'){c.received_s=-Math.abs(Number(v)||0);}else setPath(c,k,v);
+  if(k==='location'){const x=scOf(v);if(x&&x.text&&(!c.details||confirm('Replace the 911 text with the scene default?')))c.details=x.text;}
   pick(i);setDirty(true);await recheck();}
-async function recheck(){const r=await post('/api/check',{calls:S.calls});r.forEach((x,i)=>{S.calls[i]._warnings=x.w;S.calls[i]._suggested_priority=x.sp;});
-  const y=window.scrollY,sc=$('main').scrollTop;render();$('main').scrollTop=sc;}
-function fillAnswers(i){const c=S.calls[i];c.truth.priority=c._suggested_priority;c.truth.water_depth=M.depth_answer[c.truth.depth||'none'];
-  c.truth.water_scored=(c.truth.people||0)>0||/^S1[abcd]|^S5/.test(c.scenario_code);setDirty(true);recheck();}
-function addCall(){S.calls.push({call_id:'',location:M.locations[0].id,priority:S.calls.length+1,scenario_code:'S6a',details:'',
-  condition:{worst:'mobile',in_water:false},truth:{people:1,depth:'ankle',water_motion:'Standing',water_depth:'Below knee',priority:'P3',water_scored:true},
-  spawn_s:0,received_s:-300});sel=S.calls.length-1;setDirty(true);recheck().then(()=>$('call'+sel).scrollIntoView());}
-function delCall(i){if(!confirm('Delete call '+(S.calls[i].call_id||'')+'?'))return;S.calls.splice(i,1);sel=0;setDirty(true);recheck();}
-async function save(){const r=await post('/api/save',{set_id:sid,calls:S.calls});$('out').textContent=r.out;$('out').classList.toggle('bad',!r.ok);
+async function recheck(){const r=await post('/api/check',{calls:S.calls});r.forEach((x,i)=>{S.calls[i]._warnings=x.w;});
+  const sc=$('main').scrollTop;render();$('main').scrollTop=sc;}
+function addCall(){const used=new Set(S.calls.map(c=>c.location));const x=SL.find(z=>!used.has(z.id))||SL[0];
+  S.calls.push({call_id:'',location:x.id,priority:S.calls.length+1,details:x.text||'',spawn_s:0,received_s:-300});
+  sel=S.calls.length-1;setDirty(true);recheck().then(()=>$('call'+sel).scrollIntoView());}
+function addCallFor(id){if(!S)return;if(S.calls.some(c=>c.location===id)){alert(id+' is already in this scenario.');return;}
+  const x=scOf(id);S.calls.push({call_id:'',location:id,priority:S.calls.length+1,details:x.text||'',spawn_s:0,received_s:-300});
+  sel=S.calls.length-1;setDirty(true);recheck().then(()=>$('call'+sel).scrollIntoView());}
+function delCall(i){if(!confirm('Remove call '+(S.calls[i].call_id||'')+' from this scenario? (The scene stays in the pool.)'))return;S.calls.splice(i,1);sel=0;setDirty(true);recheck();}
+
+// ---------------------------------------------------------------- scenes = the call pool (Ben 24 Nov)
+let SL=null,sdirty=false;
+async function openScenes(focus){if(dirty&&!confirm('Discard unsaved changes?'))return;setDirty(false);view='scenes';
+  $('toolbar').hidden=true;$('calls').hidden=true;$('envbox').hidden=true;$('out').textContent='';$('design').hidden=false;
+  await loadSL();sdirty=false;$('cur').textContent='Scenes (all calls)';if(focus){const k=SL.findIndex(z=>z.id===focus);if(k>=0)selS=k;}
+  renderScenes();drawMap();if(focus)setTimeout(()=>{const e=$('sc'+selS);if(e)e.scrollIntoView();},50);}
+function editScene(id){openScenes(id);}
+const PEOPLE_KEYS=['mobile','limited','immobile'];
+function renderScenes(){
+  const num=(i,k,v,max)=>`<input type="number" min="0" max="${max}" data-s="${i}" data-k="${k}" value="${v}">`;
+  $('design').innerHTML=`<h2>Scenes — every call on the one map</h2>
+  <div class="toolbar"><button class="b go" onclick="saveScenes()">Save scenes</button><button class="b" onclick="setMode('new')">+ New scene (click the map)</button>
+   <span id="sdirty" class="badge" ${sdirty?'':'hidden'}>unsaved</span>
+   <span class="muted small" style="align-self:center">A scene is one call: its pin, what is there and where exactly. Scenarios pick scenes. Mobile stand and wave · limited use a walker · immobile lie flat (float on water) · car occupants wave from the windows (on the roof at Deep). Max ${M.max_people} people, ${M.per_car} per car.</span></div>
+  <div id="sout" class="out"></div>
+  <div class="small muted" style="margin-bottom:8px">Water depth — ground: shallow ankle, mid waist, deep neck · rooftop (8 m building): shallow door covered, mid halfway up, deep near the top · bridge: shallow under the deck, mid touching the deck, deep over the railings · car: shallow tyre bottoms, mid door handle, deep over the roof. Depth is graded only for car, rooftop, or with a mobile person present.</div>`+
+  SL.map((x,i)=>{const car=x.setting==='car';const key=x._key||{};
+   return `<div class="call ${i===selS?'sel':''}" id="sc${i}"><div class="ch" onclick="pickScene(${i})"><b>${esc(x.id)}</b><input data-s="${i}" data-k="name" value="${esc(x.name)}" placeholder="place name" style="max-width:300px">
+     <span class="muted small">${x._used&&x._used.length?'in '+esc(x._used.join(', ')):'in no scenario'}</span>
+     <span style="margin-left:auto" class="badge ${(x._warnings||[]).length?'':'ok'}">${(x._warnings||[]).length?x._warnings.length+' ⚠':'ok'}</span></div>
+    <div class="cb" style="grid-template-columns:1fr 1.25fr 0.9fr 1fr 1fr">
+     <fieldset><legend>Setting</legend><select data-s="${i}" data-k="setting">${opt(M.settings,x.setting)}</select>
+      <label>Priority</label><select data-s="${i}" data-k="priority">${opt(M.priorities,x.priority,o=>M.priority_label[o]+' ('+o+')')}</select></fieldset>
+     <fieldset><legend>People</legend>${car?`<div class="two"><div><label>Occupants</label>${num(i,'occupants',x.occupants,M.max_people)}</div><div><label>Cars</label>${num(i,'cars',x.cars,M.max_cars)}</div></div>`:
+       `<div class="cb" style="grid-template-columns:1fr 1fr 1fr;padding:0;gap:6px">${PEOPLE_KEYS.map(k=>`<div><label>${k}</label>${num(i,k,x[k],M.max_people)}</div>`).join('')}</div>`}</fieldset>
+     <fieldset><legend>Water</legend><select data-s="${i}" data-k="depth">${opt(M.depths,x.depth)}</select>
+      <select data-s="${i}" data-k="motion" style="margin-top:4px" ${x.depth==='none'?'disabled':''}>${opt(M.motions,x.motion)}</select></fieldset>
+     <fieldset><legend>Where</legend><div class="two"><div><label>From pin</label><select data-s="${i}" data-k="direction">${opt(M.directions,x.direction||'',d=>d||'at pin')}</select></div>
+      <div><label>m</label><input type="number" min="0" max="300" data-s="${i}" data-k="distance_m" value="${x.distance_m||0}"></div></div>
+      <div class="two" style="margin-top:4px"><button class="b" onclick="showScene(${i})">Show</button><button class="b" onclick="pickScene(${i});setMode('place')">Move pin</button></div></fieldset>
+     <fieldset><legend>Answer key</legend><div class="small">${Object.entries(key).map(([k,v])=>`${esc(k.replace('_',' '))}: <b>${esc(v)}</b>`).join('<br>')}</div>
+      ${S?`<button class="b" style="margin-top:6px;width:100%" onclick="addToSet('${x.id}')">Add to scenario ${esc(sid)}</button>`:''}</fieldset>
+    </div>
+    <div class="two" style="padding:0 10px 8px"><textarea data-s="${i}" data-k="text" placeholder="default 911 text (copied into a scenario; editable there)">${esc(x.text)}</textarea>
+     <input data-s="${i}" data-k="notes" value="${esc(x.notes)}" placeholder="notes (researcher only)"></div>
+    <div class="warn">${(x._warnings||[]).map(w=>`<div>${esc(w)}</div>`).join('')}</div></div>`;}).join('');
+  document.querySelectorAll('[data-s]').forEach(el=>el.addEventListener('change',onScene));}
+function pickScene(i){selS=i;document.querySelectorAll('#design .call').forEach((e,k)=>e.classList.toggle('sel',k===i));drawMap();}
+function showScene(i){pickScene(i);const x=SL[i];if(x._lat!=null&&LM)LM.setView([x._lat,x._lon],18);}
+async function addToSet(id){if(sdirty&&!confirm('Unsaved scene changes will be lost. Continue?'))return;sdirty=false;await openSet(sid);addCallFor(id);}
+function sMark(){sdirty=true;const b=$('sdirty');if(b)b.hidden=false;}
+function onScene(e){const el=e.target,i=+el.dataset.s,k=el.dataset.k;let v=el.value;
+  if(['mobile','limited','immobile','occupants','cars','distance_m'].includes(k))v=Math.max(0,Number(v)||0);
+  SL[i][k]=v;selS=i;sMark();if(['name','text','notes'].includes(k))return;refreshKeys();}
+async function refreshKeys(){const r=await post('/api/scene_preview',{scenes:SL});if(r&&r.scenes){r.scenes.forEach((x,i)=>{SL[i]._key=x._key;SL[i]._warnings=(SL[i]._warnings||[]).filter(w=>w.startsWith('overlaps')||w.startsWith('no pin')).concat(x._warnings);});}
+  const sc=$('main').scrollTop;renderScenes();$('main').scrollTop=sc;drawMap();}
+async function saveScenes(){const r=await post('/api/scenes',{scenes:SL});$('sout').textContent=r.out;$('sout').classList.toggle('bad',!r.ok);
+  if(r.ok){M=await j('/api/meta');await loadSL();sdirty=false;const keep=r.out;renderScenes();drawMap();$('sout').textContent=keep;loadSets();}}
+
+async function save(){const r=await post('/api/save',{set_id:sid,calls:S.calls,environment:S.environment||null});$('out').textContent=r.out;$('out').classList.toggle('bad',!r.ok);
   if(r.ok){setDirty(false);const keep=$('out').textContent;await openSet(sid);$('out').textContent=keep;}}
 async function newSet(){const r=await post('/api/new_set',{set_id:$('nsid').value.trim(),copy_from:$('ncopy').value});$('out').textContent=r.out;
   if(r.ok){await loadSets();openSet($('nsid').value.trim());}}
-async function addLoc(){const r=await post('/api/location',{lat:$('nlat').value,lon:$('nlon').value,label:$('nlab').value});
-  $('lout').textContent=r.out;if(r.ok){M=await j('/api/meta');if(S.calls[sel]){S.calls[sel].location=r.id;setDirty(true);}render();}}
 async function buildWorld(){if(dirty){alert('Save the set first.');return;}const r=await post('/api/build',{set_id:sid});$('blog').textContent=r.out;
   if(!r.ok)return;const iv=setInterval(async()=>{const b=await j('/api/build');$('blog').textContent=(b.log||'')+(b.running?`\n… ${b.elapsed_s} s`:`\n[finished, exit ${b.rc}]`);
   $('blog').scrollTop=1e9;if(!b.running)clearInterval(iv);},1500);}
 
-// map: pool + home + this set's calls, equirectangular around home
-let mapPts=[];
-function drawMap(){const cv=$('map'),g=cv.getContext('2d');g.clearRect(0,0,cv.width,cv.height);
-  const h=M.home||{};if(h.lat==null)return;const kx=111320*Math.cos(h.lat*Math.PI/180),ky=111320;
-  const pts=M.locations.map(l=>({id:l.id,label:l.label,x:(l.lon-h.lon)*kx,y:(l.lat-h.lat)*ky}));
-  const R=Math.max(300,...pts.map(p=>Math.max(Math.abs(p.x),Math.abs(p.y))))*1.1,s=cv.width/2/R;
-  const X=x=>cv.width/2+x*s,Y=y=>cv.height/2-y*s;
-  g.strokeStyle='#26303b';[500,1000,1500].forEach(r=>{g.beginPath();g.arc(X(0),Y(0),r*s,0,7);g.stroke();g.fillStyle='#4a5562';g.font='20px sans-serif';g.fillText(r+' m',X(0)+r*s*0.71,Y(0)-r*s*0.71);});
-  g.fillStyle='#e4e8ec';g.fillRect(X(0)-7,Y(0)-7,14,14);
-  mapPts=pts.map(p=>({...p,px:X(p.x),py:Y(p.y)}));
-  g.font='22px sans-serif';
-  mapPts.forEach(p=>{g.fillStyle='#4a5562';g.beginPath();g.arc(p.px,p.py,4,0,7);g.fill();});
-  S&&S.calls.forEach((c,i)=>{const p=mapPts.find(q=>q.id===c.location);if(!p)return;g.fillStyle=i===sel?'#5aa7e6':'#e6b14c';
-    g.beginPath();g.arc(p.px,p.py,i===sel?10:8,0,7);g.fill();g.fillStyle='#e4e8ec';g.fillText((c.call_id||'new')+' '+p.id,p.px+12,p.py+5);});}
-$('map').addEventListener('click',e=>{const r=e.target.getBoundingClientRect(),k=e.target.width/r.width;const x=(e.clientX-r.left)*k,y=(e.clientY-r.top)*k;
-  let best=null,bd=1e9;mapPts.forEach(p=>{const d=Math.hypot(p.px-x,p.py-y);if(d<bd){bd=d;best=p;}});
-  if(best&&bd<25&&S&&S.calls[sel]){if(!confirm(`Move ${S.calls[sel].call_id||'call'} to ${best.id} (${best.label})?`))return;S.calls[sel].location=best.id;S.calls[sel]._offset=null;setDirty(true);recheck();}});
+// ---------------- Leaflet map (Ben 24 Nov): imagery, buildings, forests, calls
+let LM=null,W=null,F=null,mode=null,LY={},drawer=null,mdirty=false;
+const ll=(p)=>[p[0],p[1]];
+function mapDirty(){mdirty=true;$('mDirty').hidden=false;}
+async function initMap(){if(typeof L==='undefined'){$('mhelp').textContent='Map library could not load (tools/vendor missing?). The rest of the editor works.';return;}
+  W=await j('/api/world');F=W.features;F.osm_forest=F.osm_forest||{enabled:false,density_per_ha:100};
+  F.forests=F.forests||[];F.buildings_added=F.buildings_added||[];F.car_lots=F.car_lots||[];F.street_parking=F.street_parking||[];F.building_heights=F.building_heights||{};F.buildings_removed=F.buildings_removed||[];
+  $('fOsm').checked=!!F.osm_forest.enabled;$('fOsmD').value=F.osm_forest.density_per_ha??100;$('fClear').value=F.tree_clear_m??30;$('fMax').value=F.max_trees??6000;
+  const h=W.home||{lat:42.32,lon:-83.23};
+  LM=L.map('lmap',{preferCanvas:true}).setView([h.lat,h.lon],15);
+  const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© OpenStreetMap contributors'});
+  const naip=L.layerGroup(W.tiles.map(t=>L.imageOverlay(t.url,[[t.bbox[1],t.bbox[0]],[t.bbox[3],t.bbox[2]]])));
+  naip.addTo(LM);
+  LY.osmf=L.layerGroup().addTo(LM);LY.bld=L.layerGroup().addTo(LM);LY.add=L.layerGroup().addTo(LM);LY.forest=L.layerGroup().addTo(LM);
+  LY.park=L.layerGroup().addTo(LM);LY.pool=L.layerGroup().addTo(LM);LY.calls=L.layerGroup().addTo(LM);
+  L.control.layers({'Aerial (simulator ground)':naip,'Street map':osm},{'Buildings':LY.bld,'Added buildings':LY.add,'Forests':LY.forest,'OSM woods':LY.osmf,'Parking':LY.park,'Other scenes':LY.pool,'This scenario':LY.calls}).addTo(LM);
+  L.rectangle([[h.lat-0.00004,h.lon-0.00005],[h.lat+0.00004,h.lon+0.00005]],{color:'#fff',weight:2,fillOpacity:1}).bindTooltip('Home').addTo(LM);
+  LM.on('click',onMapClick);
+  LM.on(L.Draw.Event.CREATED,onDrawn);
+  renderWorld();drawMap();}
+function hcol(h){return h>=30?'#d94f45':h>=15?'#e6914c':h>=10?'#e6c84c':'#9aa5b1';}
+function renderWorld(){if(!LM)return;LY.bld.clearLayers();LY.add.clearLayers();LY.forest.clearLayers();LY.osmf.clearLayers();LY.park.clearLayers();
+  F.car_lots.forEach((f,k)=>{const pg=L.polygon(f.pts.map(ll),{color:'#c9ced4',weight:2,fillOpacity:0.25});
+    pg.on('click',e=>{L.DomEvent.stopPropagation(e);if(mode==='place')return onMapClick(e);
+      L.popup().setLatLng(e.latlng).setContent(`<b>Car lot</b><br>spaces filled <input id="pf" type="number" min="0" max="100" value="${Math.round((f.fill??0.7)*100)}" style="width:60px"> %<br>
+      <button onclick="pSet('car_lots',${k})">Apply</button> <button onclick="pDel('car_lots',${k})">Delete</button>`).openOn(LM);});pg.addTo(LY.park);});
+  F.street_parking.forEach((f,k)=>{const pl=L.polyline(f.pts.map(ll),{color:'#c9ced4',weight:4,dashArray:'6 6'});
+    pl.on('click',e=>{L.DomEvent.stopPropagation(e);if(mode==='place')return onMapClick(e);
+      L.popup().setLatLng(e.latlng).setContent(`<b>Street parking</b><br>spaces filled <input id="pf" type="number" min="0" max="100" value="${Math.round((f.fill??0.6)*100)}" style="width:60px"> %<br>
+      <button onclick="pSet('street_parking',${k})">Apply</button> <button onclick="pDel('street_parking',${k})">Delete</button>`).openOn(LM);});pl.addTo(LY.park);});
+  const rem=new Set(F.buildings_removed.map(String));
+  W.buildings.forEach(b=>{const id=String(b.id),gone=rem.has(id),hh=F.building_heights[id]??b.h;
+    const pg=L.polygon(b.pts.map(ll),{color:gone?'#d94f45':hcol(hh),weight:gone?1:1,dashArray:gone?'4 4':null,fillOpacity:gone?0.05:0.35});
+    pg.on('click',e=>{L.DomEvent.stopPropagation(e);if(mode==='place')return onMapClick(e);
+      L.popup().setLatLng(e.latlng).setContent(`<b>Building ${id}</b><br>height <input id="bh" type="number" value="${hh}" style="width:70px"> m <span class="small">(${b.src}${F.building_heights[id]!=null?', edited':''})</span><br>
+        <button onclick="bSet('${id}')">Set height</button> <button onclick="bRem('${id}')">${gone?'Restore':'Remove'}</button>`).openOn(LM);});
+    pg.addTo(LY.bld);});
+  F.buildings_added.forEach((b,k)=>{const pg=L.polygon(b.pts.map(ll),{color:'#a970ff',weight:2,fillOpacity:0.4});
+    pg.on('click',e=>{L.DomEvent.stopPropagation(e);L.popup().setLatLng(e.latlng).setContent(`<b>Added building</b><br>height <input id="bh" type="number" value="${b.h}" style="width:70px"> m<br>
+      <button onclick="aSet(${k})">Set height</button> <button onclick="aDel(${k})">Delete</button>`).openOn(LM);});pg.addTo(LY.add);});
+  F.forests.forEach((f,k)=>{const pg=L.polygon(f.pts.map(ll),{color:'#2e9e4f',weight:2,fillOpacity:0.25});
+    pg.on('click',e=>{L.DomEvent.stopPropagation(e);if(mode==='place')return onMapClick(e);
+      L.popup().setLatLng(e.latlng).setContent(`<b>Forest ${esc(f.name||k+1)}</b><br>trees/ha <input id="fd" type="number" value="${f.density_per_ha}" style="width:60px"><br>
+      height <input id="fh0" type="number" value="${f.h_min}" style="width:50px"> – <input id="fh1" type="number" value="${f.h_max}" style="width:50px"> m<br>
+      <button onclick="fSet(${k})">Apply</button> <button onclick="fDel(${k})">Delete</button>`).openOn(LM);});pg.addTo(LY.forest);});
+  W.osm_forests.forEach(p=>L.polygon(p.map(ll),{color:'#6fcf8a',weight:1,dashArray:'3 4',fillOpacity:F.osm_forest.enabled?0.15:0.03,interactive:false}).addTo(LY.osmf));}
+function bSet(id){F.building_heights[id]=Number(document.getElementById('bh').value);LM.closePopup();mapDirty();renderWorld();}
+function bRem(id){const r=F.buildings_removed.map(String);F.buildings_removed=r.includes(id)?r.filter(x=>x!==id):[...r,id];LM.closePopup();mapDirty();renderWorld();}
+function aSet(k){F.buildings_added[k].h=Number(document.getElementById('bh').value);LM.closePopup();mapDirty();renderWorld();}
+function aDel(k){F.buildings_added.splice(k,1);LM.closePopup();mapDirty();renderWorld();}
+function fSet(k){const f=F.forests[k];f.density_per_ha=Number(document.getElementById('fd').value);f.h_min=Number(document.getElementById('fh0').value);f.h_max=Number(document.getElementById('fh1').value);LM.closePopup();mapDirty();renderWorld();}
+function fDel(k){F.forests.splice(k,1);LM.closePopup();mapDirty();renderWorld();}
+function pSet(kind,k){F[kind][k].fill=Math.max(0,Math.min(100,Number(document.getElementById('pf').value)||0))/100;LM.closePopup();mapDirty();renderWorld();}
+function pDel(kind,k){F[kind].splice(k,1);LM.closePopup();mapDirty();renderWorld();}
+function drawLine(){if(!LM)return;setMode(null);mode='street';drawer=new L.Draw.Polyline(LM,{shapeOptions:{color:'#c9ced4',dashArray:'6 6'}});drawer.enable();
+  $('mout').textContent='Click along the curb where cars park; click the last point again (or Finish) to end.';}
+function drawPoly(kind){if(!LM)return;setMode(null);mode=kind;drawer=new L.Draw.Polygon(LM,{showArea:false,shapeOptions:{color:kind==='forest'?'#2e9e4f':kind==='lot'?'#c9ced4':'#a970ff'}});drawer.enable();
+  $('mout').textContent=`Click the corners of the ${kind}; click the first point (or Finish) to close it.`;}
+function onDrawn(e){const g=e.layer.getLatLngs();const pts=(Array.isArray(g[0])?g[0]:g).map(p=>[+p.lat.toFixed(7),+p.lng.toFixed(7)]);
+  if(mode==='lot')F.car_lots.push({id:'p'+Date.now(),pts,fill:0.7});
+  else if(mode==='street')F.street_parking.push({id:'s'+Date.now(),pts,fill:0.6});else
+  if(mode==='forest')F.forests.push({id:'f'+Date.now(),name:'Forest '+(F.forests.length+1),pts,density_per_ha:120,h_min:8,h_max:18});
+  else if(mode==='building'){const h=Number(prompt('Building height (m)?','12'))||12;F.buildings_added.push({id:'b'+Date.now(),pts,h});}
+  mode=null;mapDirty();renderWorld();$('mout').textContent='Added. Save map to keep it.';}
+function setMode(m){mode=(mode===m?null:m);$('mPlace').classList.toggle('go',mode==='place');$('mNew').classList.toggle('go',mode==='new');
+  const t=view==='scenes'?(SL[selS]||{}).id:(S&&S.calls[sel]?S.calls[sel].location:null);
+  $('mout').textContent=mode==='place'?(t?`Click the map where the pin of ${t} should be (moves it in every scenario).`:'Select a scene first.'):
+    mode==='new'?'Click the map where the new call (pin) should be.':'';}
+async function onMapClick(e){
+  if(mode==='new'){const label=prompt('Place name for the new scene?','')||'';
+    const r=await post('/api/pin',{lat:e.latlng.lat,lon:e.latlng.lng,label});$('mout').textContent=r.out;mode=null;setMode(null);
+    if(r.ok){M=await j('/api/meta');await openScenes(r.id);}return;}
+  if(mode!=='place')return;
+  const t=view==='scenes'?(SL[selS]||{}).id:(S&&S.calls[sel]?S.calls[sel].location:null);if(!t)return;
+  if(!confirm(`Move the pin of ${t} here? Every scenario that uses it changes.`))return;
+  const r=await post('/api/pin',{id:t,lat:e.latlng.lat,lon:e.latlng.lng});$('mout').textContent=r.out;setMode(null);
+  if(r.ok){M=await j('/api/meta');const keep=SL;await loadSL();if(view==='scenes'&&sdirty){SL.forEach((x,i)=>{const o=keep.find(z=>z.id===x.id);if(o){Object.assign(o,{_lat:x._lat,_lon:x._lon,_warnings:x._warnings});}});SL=keep;}
+    view==='scenes'?renderScenes():render();drawMap();}}
+
+async function saveFeatures(){const r=await post('/api/features',{features:F});$('mout').textContent=r.out;$('mout').classList.toggle('bad',!r.ok);
+  if(r.ok){mdirty=false;$('mDirty').hidden=true;}}
+async function buildAll(){if(dirty||mdirty){alert('Save the set and the map first.');return;}const r=await post('/api/build_all',{});$('blog').textContent=r.out;
+  if(!r.ok)return;const iv=setInterval(async()=>{const b=await j('/api/build');$('blog').textContent=(b.log||'')+(b.running?`\n… ${b.elapsed_s} s`:`\n[finished, exit ${b.rc}]`);
+  $('blog').scrollTop=1e9;if(!b.running)clearInterval(iv);},2000);}
+function sceneLL(x){const D={N:[0,1],NE:[.7071,.7071],E:[1,0],SE:[.7071,-.7071],S:[0,-1],SW:[-.7071,-.7071],W:[-1,0],NW:[-.7071,.7071]}[x.direction||''];
+  if(!D||!x.distance_m)return [x._lat,x._lon];const r=Number(x.distance_m);
+  return [x._lat+D[1]*r/111320,x._lon+D[0]*r/(111320*Math.cos(x._lat*Math.PI/180))];}
+function drawMap(){if(!LM||!SL)return;LY.pool.clearLayers();LY.calls.clearLayers();
+  const inSet=new Map((view==='set'&&S?S.calls:[]).map((c,i)=>[c.location,i]));
+  const selId=view==='scenes'?(SL[selS]||{}).id:(S&&S.calls[sel]?S.calls[sel].location:null);
+  SL.forEach((x,k)=>{if(x._lat==null)return;const on=inSet.has(x.id),isSel=x.id===selId;
+    const col=isSel?'#5aa7e6':on?'#e6b14c':'#9aa5b1';const ov=(x._warnings||[]).some(w=>w.startsWith('overlaps'));const sp=sceneLL(x);
+    const lay=on||isSel?LY.calls:LY.pool;
+    if(sp[0]!==x._lat||sp[1]!==x._lon)L.polyline([[x._lat,x._lon],sp],{color:col,weight:1,dashArray:'2 4',interactive:false}).addTo(lay);
+    L.circle(sp,{radius:x._r||10,color:ov?'#e5645a':col,weight:ov?3:2,fillColor:col,fillOpacity:on||isSel?0.35:0.15})
+      .bindTooltip(`${x.id} · ${esc(x.name)}<br>${esc(scSummary(x))}${on?'<br>in this scenario as '+esc(S.calls[inSet.get(x.id)].call_id||'new'):''}`)
+      .on('click',ev=>{L.DomEvent.stopPropagation(ev);if(mode)return onMapClick(ev);
+        if(view==='scenes'){pickScene(k);const el=$('sc'+k);if(el)el.scrollIntoView({block:'nearest'});}
+        else if(on){pick(inSet.get(x.id));$('call'+inSet.get(x.id)).scrollIntoView({block:'nearest'});}
+        else if(S&&confirm(`Add ${x.id} (${x.name}) to scenario ${sid}?`))addCallFor(x.id);}).addTo(lay);
+    L.circleMarker([x._lat,x._lon],{radius:isSel?6:4,color:'#fff',weight:1,fillColor:col,fillOpacity:1,interactive:false})
+      .bindTooltip(on?`${S.calls[inSet.get(x.id)].call_id||'new'} ${x.id}`:x.id,{permanent:true,direction:'right',className:on||isSel?'ctip':'ptip'}).addTo(lay);});}
+
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
-init();
+init().then(initMap);
 </script>
 </body>
 </html>

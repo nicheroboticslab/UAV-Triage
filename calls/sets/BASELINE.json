@@ -2,130 +2,175 @@
  "_help": "Baseline tutorial set (block 1 for every participant, not analysed). Source: claude/call-scenario-assignments.md, call sets v5 (claude/call_sets.json) (23 Oct 2026). Route order L03, L13, L17, L28, L07. priority 1..5 = urgency order (P1 first), ties by route order.",
  "set_id": "BASELINE",
  "route_order": [
-  "L03",
-  "L13",
-  "L17",
   "L28",
-  "L07"
+  "L17",
+  "L03",
+  "L07",
+  "L13"
  ],
  "calls": [
   {
    "call_id": "C1",
    "location": "L28",
    "priority": 1,
-   "urgency": "P1",
-   "call_type": "S4",
-   "scenario_code": "S4b",
+   "call_type": "bridge",
+   "scenario_code": "L28",
    "details": "People were crossing the footbridge and it's under water now.",
-   "condition": {
-    "worst": "mobile",
-    "in_water": true
-   },
-   "truth": {
-    "people": 2,
-    "water_depth": "Knee to waist",
-    "water_motion": "Flowing",
+   "spawn_s": 0.0,
+   "scene": "L28",
+   "direction": "",
+   "distance_m": 0.0,
+   "scene_spec": {
+    "id": "L28",
+    "name": "Pedestrian bridge",
+    "setting": "bridge",
+    "mobile": 1,
+    "limited": 1,
+    "immobile": 0,
+    "occupants": 0,
+    "cars": 1,
+    "depth": "mid",
+    "motion": "flowing",
     "priority": "P1",
-    "water_scored": true,
-    "depth": "waist",
-    "water": "flowing"
+    "notes": "converted from BASELINE C1 (S4b) 2026-11-24; pool scene from BASELINE C1 (SC10)",
+    "direction": "",
+    "distance_m": 0.0,
+    "text": "People were crossing the footbridge and it's under water now."
    },
-   "spawn_s": 0.0
+   "received_s": -480.0
   },
   {
    "call_id": "C2",
-   "location": "L13",
-   "priority": 2,
-   "urgency": "P2",
-   "call_type": "S2",
-   "scenario_code": "S2b",
-   "details": "Our apartment is flooding, we're on the balcony.",
-   "condition": {
-    "worst": "mobile",
-    "in_water": false
+   "location": "L17",
+   "priority": 4,
+   "call_type": "ground",
+   "scenario_code": "L17",
+   "details": "People are trapped in the movie theater.",
+   "spawn_s": 0.0,
+   "scene": "L17",
+   "direction": "SW",
+   "distance_m": 6.0,
+   "scene_spec": {
+    "id": "L17",
+    "name": "Movie theater",
+    "setting": "ground",
+    "mobile": 3,
+    "limited": 0,
+    "immobile": 0,
+    "occupants": 0,
+    "cars": 1,
+    "depth": "shallow",
+    "motion": "standing",
+    "priority": "P3",
+    "notes": "converted from A C4 (S2a) 2026-11-24; pool scene from BASELINE C3 (SC04)",
+    "direction": "SW",
+    "distance_m": 6.0,
+    "text": "People are trapped in the movie theater."
    },
-   "truth": {
-    "people": 2,
-    "water_depth": "Knee to waist",
-    "water_motion": "Standing",
-    "priority": "P2",
-    "water_scored": true,
-    "depth": "waist",
-    "water": "standing_deep"
-   },
-   "spawn_s": 225
+   "received_s": -300.0
   },
   {
    "call_id": "C3",
-   "location": "L17",
-   "priority": 3,
-   "urgency": "P3",
-   "call_type": "S2",
-   "scenario_code": "S2a",
-   "details": "People are trapped in the movie theater.",
-   "condition": {
-    "worst": "mobile",
-    "in_water": false
+   "location": "L03",
+   "priority": 2,
+   "call_type": "ground",
+   "scenario_code": "L03",
+   "details": "Students trapped inside the liberal arts building. One of them collapsed and isn't moving.",
+   "spawn_s": 0.0,
+   "scene": "L03",
+   "direction": "W",
+   "distance_m": 33.0,
+   "scene_spec": {
+    "id": "L03",
+    "name": "HFC Reuther Liberal Arts",
+    "setting": "ground",
+    "mobile": 1,
+    "limited": 0,
+    "immobile": 1,
+    "occupants": 0,
+    "cars": 1,
+    "depth": "none",
+    "motion": "standing",
+    "priority": "P1",
+    "notes": "converted from B C5 (S1e) 2026-11-24; pool scene from BASELINE C4 (SC09) | Ben 24 Nov balance edit",
+    "direction": "W",
+    "distance_m": 33.0,
+    "text": "Students trapped inside the liberal arts building. One of them collapsed and isn't moving."
    },
-   "truth": {
-    "people": 3,
-    "water_depth": "Below knee",
-    "water_motion": "Standing",
-    "priority": "P3",
-    "water_scored": true,
-    "depth": "ankle",
-    "water": "standing_shallow"
-   },
-   "spawn_s": 0.0
+   "received_s": -150.0
   },
   {
    "call_id": "C4",
-   "location": "L03",
-   "priority": 4,
-   "urgency": "P4",
-   "call_type": "S2",
-   "scenario_code": "S2e",
-   "details": "Students trapped inside the liberal arts building.",
-   "condition": {
-    "worst": "none",
-    "in_water": false
-   },
-   "truth": {
-    "people": 0,
-    "water_depth": "None",
-    "water_motion": "None",
+   "location": "L07",
+   "priority": 5,
+   "call_type": "ground",
+   "scenario_code": "L07",
+   "details": "I saw someone walking by the river behind the nature center.",
+   "spawn_s": 214.0,
+   "scene": "L07",
+   "direction": "S",
+   "distance_m": 33.0,
+   "scene_spec": {
+    "id": "L07",
+    "name": "UMD EIC",
+    "setting": "ground",
+    "mobile": 0,
+    "limited": 0,
+    "immobile": 0,
+    "occupants": 0,
+    "cars": 1,
+    "depth": "deep",
+    "motion": "flowing",
     "priority": "P4",
-    "water_scored": false,
-    "depth": "none",
-    "water": "none"
+    "notes": "converted from BASELINE C5 (S3c) 2026-11-24; pool scene from BASELINE C5 (SC12)",
+    "direction": "S",
+    "distance_m": 33.0,
+    "text": "I saw someone walking by the river behind the nature center."
    },
-   "spawn_s": 0.0
+   "received_s": 214.0
   },
   {
    "call_id": "C5",
-   "location": "L07",
-   "priority": 5,
-   "urgency": "P4",
-   "call_type": "S3",
-   "scenario_code": "S3c",
-   "details": "I saw someone walking by the river behind the nature center.",
-   "condition": {
-    "worst": "none",
-    "in_water": false
+   "location": "L13",
+   "priority": 3,
+   "call_type": "roof",
+   "scenario_code": "L13",
+   "details": "Our apartment is flooding, we're on the balcony.",
+   "spawn_s": 225.0,
+   "scene": "L13",
+   "direction": "",
+   "distance_m": 0.0,
+   "scene_spec": {
+    "id": "L13",
+    "name": "Fairlane Woods apartment",
+    "setting": "roof",
+    "mobile": 2,
+    "limited": 0,
+    "immobile": 0,
+    "occupants": 0,
+    "cars": 1,
+    "depth": "mid",
+    "motion": "standing",
+    "priority": "P2",
+    "notes": "converted from BASELINE C2 (S2b) 2026-11-24; pool scene from BASELINE C2 (SC11)",
+    "direction": "",
+    "distance_m": 0.0,
+    "text": "Our apartment is flooding, we're on the balcony."
    },
-   "truth": {
-    "people": 0,
-    "water_depth": "Chest or deeper",
-    "water_motion": "Flowing",
-    "priority": "P4",
-    "water_scored": false,
-    "depth": "neck",
-    "water": "flowing"
-   },
-   "spawn_s": 214
+   "received_s": 225.0
   }
  ],
  "hazards": [],
  "prompts": [],
- "spawn_note": "Ben 18 Nov: 3 calls at the start; C5 at 214 s, C2 at 225 s (tools/make_spawns.py)."
+ "spawn_note": "Ben 18 Nov: 3 calls at the start; C5 at 214 s, C2 at 225 s (tools/make_spawns.py).",
+ "edited": "Claude 2026-11-24 (balance edits)",
+ "environment": {
+  "time_of_day": "night",
+  "brightness": 86,
+  "spotlight": true,
+  "rain": "moderate",
+  "wind_ms": 5.0,
+  "wind_from_deg": 270
+ },
+ "received_note": "Ben 24 Nov: open calls received 8, 5 and 2.5 min before the start (C1-C3), same in every set (study.json spawns.received_before_s 120-600 s)."
 }
