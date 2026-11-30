@@ -79,6 +79,9 @@
   <div id="state"><span class="bar"></span><span class="txt">—</span></div>
   <div id="intent"></div>
   <div class="sp"></div>
+  <div id="alt" class="meter"></div>
+  <div id="modes" class="meter"></div>
+  <div id="wx" class="meter"></div>
   <div id="batt" class="meter"></div>
   <div id="cond" class="meter"></div>
   <div id="ftime" class="meter"></div>
@@ -93,10 +96,15 @@
 <script>
 "use strict";
 const STATE_COL = {MANUAL: "var(--manual)", AUTONOMOUS: "var(--auto)", RETURNING: "var(--ret)", HOLD: "var(--hold)", LANDED: "var(--landed)"};
-const PRIO = {P1: "Critical", P2: "Urgent", P3: "Non-urgent", P4: "No action"};
-const DEPTH = {None: "no water", Low: "ankle to shin", Medium: "waist", Deep: "neck"};
-const WORST = {mobile: ["Mobile", "standing, walking, waving"], immobile_responsive: ["Immobile, responsive", "sitting or lying, arms moving"],
-               unresponsive: ["Unresponsive", "lying still"]};
+const PRIO = {P1: "Critical", P2: "High", P3: "Medium", P4: "Low"};
+const TYPE = {none: ["Nobody", "no one found"], roof: ["Rooftop", "on a building roof"], bridge: ["Bridge", "on a bridge"],
+              ground: ["Ground", "standing on the ground"], car: ["Car", "in a car"]};
+const DEPTH = {roof:   {none: "no water", shallow: "door covered", mid: "halfway up the wall", deep: "near the roof"},
+               car:    {none: "no water", shallow: "bottom of the tyres", mid: "door handle", deep: "over the roof"},
+               bridge: {none: "no water", shallow: "under the deck", mid: "touching the deck", deep: "over the railings"},
+               ground: {none: "no water", shallow: "ankle", mid: "waist", deep: "neck"}};
+const WORST = {mobile: ["Mobile", "standing, waving"], limited: ["Limited", "standing with a walker"],
+               immobile: ["Immobile", "lying down"]};
 let V = null;                 // last view from the server
 let form = {call: null, vals: {}, dirty: false};
 let msg = {text: "", err: false};
@@ -116,6 +124,21 @@ function renderStatus(s) {
   st.querySelector(".txt").textContent = s.state_text + (s.thinking ? "  · THINKING" : "");
   st.style.color = STATE_COL[s.state] || "#ddd";
   document.getElementById("intent").textContent = s.intent ? (s.intent + (s.target ? " → " + s.target : "")) : "";
+  document.getElementById("alt").textContent = s.altitude_m == null ? "" :
+    `Alt ${Math.round(s.altitude_m)} m · ${Math.round(s.speed_ms || 0)} m/s`;      // Ben 24 Nov
+  {                                                     // Ben 24 Nov: active controller modes, in words
+    const w = s.switches || {}, m = [];
+    const sp = String(w.B || "");
+    if (w.Dev && w.Dev !== "off") m.push("TEST 40 m/s");
+    else if (sp) m.push(sp.startsWith("slow") ? "Eco mode" : sp.startsWith("fast") ? "Sport mode" : "Normal mode");
+    if (w.A === "camera") m.push("CAMERA MODE ACTIVE");
+    if (w.H === "HOLD") m.push("HOLDING ACTIVE");
+    if (w.G && !String(w.G).startsWith("1x")) m.push("Zoom " + String(w.G).split(" ")[0]);
+    const md = document.getElementById("modes");
+    md.textContent = m.join(" · ");
+    md.className = "meter" + ((w.A === "camera" || w.H === "HOLD") ? " warn" : "");
+  }
+  document.getElementById("wx").textContent = s.weather || "";   // Ben 24 Nov: wind + conditions
   const b = document.getElementById("batt");
   b.textContent = s.battery_pct == null ? "" : `Battery ${Math.round(s.battery_pct)} %`;
   b.className = "meter" + (s.battery_pct != null && s.battery_pct <= 5 ? " bad" : (s.battery_low ? " warn" : ""));
@@ -148,19 +171,25 @@ function activeCall() { return form.dirty ? form.call : (V ? V.active_call : nul
 
 function setVal(k, v) {
   form.vals[k] = v;
-  // keep dependent fields consistent
-  if (k === "people") {
-    if (v === "0") { delete form.vals.water_depth; delete form.vals.worst; if (form.vals.water_motion && !["None","Standing","Flowing"].includes(form.vals.water_motion)) delete form.vals.water_motion; }
-    else if (form.vals.water_depth === undefined && form.vals.water_motion !== undefined && form.vals.water_motion !== "None") { /* keep */ }
+  // keep dependent fields consistent (scenes.py required_fields)
+  if (k === "scene_type") {
+    if (v === "none") { for (const x of ["people", "worst", "water_depth", "water_motion"]) delete form.vals[x]; }
+    if (v === "car") delete form.vals.worst;
   }
-  if (k === "water_depth") {
-    if (v === "None") form.vals.water_motion = "None";
-    else if (form.vals.water_motion === "None") delete form.vals.water_motion;
-  }
+  if (k === "water_depth" && v === "none") delete form.vals.water_motion;
   if (!form.dirty) { form.dirty = true; form.call = V.active_call; }
   msg = {text: "", err: false};
   post("report_event", {event: "field", call: form.call, field: k, value: v});
   renderForm();
+}
+function needed(v) {
+  const need = ["scene_type", "priority"];
+  if (v.scene_type && v.scene_type !== "none") {
+    need.push("people", "water_depth");
+    if (v.scene_type !== "car") need.push("worst");
+    if (v.water_depth && v.water_depth !== "none") need.push("water_motion");
+  }
+  return need;
 }
 
 function optButtons(key, options, labelFn, disabled) {
@@ -188,18 +217,17 @@ function renderForm() {
   box.appendChild(el("div", "who", `Report for ${esc(cid)}`));
   box.appendChild(el("div", "calltext", esc(call.text)));
   const v = form.vals;
-  box.appendChild(field("Priority", optButtons("priority", V.fields.priority, o => `${o}<small>${PRIO[o]}</small>`)));
-  box.appendChild(field("People requiring rescue", optButtons("people", V.fields.people)));
-  const nobody = v.people === "0";
-  if (v.people !== undefined && !nobody) {
-    box.appendChild(field("Water depth (at the people)", optButtons("water_depth", V.fields.water_depth, o => `${o}<small>${DEPTH[o]}</small>`)));
-    const motionOpts = v.water_depth === "None" ? ["None"] : ["Standing", "Flowing"];
-    box.appendChild(field("Water motion", optButtons("water_motion", motionOpts, null, v.water_depth === undefined)));
-    box.appendChild(field("Worst condition", optButtons("worst", ["mobile", "immobile_responsive", "unresponsive"],
-      o => `${WORST[o][0]}<small>${WORST[o][1]}</small>`)));
-  } else if (nobody) {
-    box.appendChild(field("Water at the location", optButtons("water_motion", ["None", "Standing", "Flowing"])));
+  box.appendChild(field("Where are the people?", optButtons("scene_type", V.fields.scene_type, o => `${TYPE[o][0]}<small>${TYPE[o][1]}</small>`)));
+  if (v.scene_type && v.scene_type !== "none") {
+    box.appendChild(field("People requiring rescue", optButtons("people", V.fields.people)));
+    if (v.scene_type !== "car")
+      box.appendChild(field("Worst condition", optButtons("worst", V.fields.worst, o => `${WORST[o][0]}<small>${WORST[o][1]}</small>`)));
+    const dl = DEPTH[v.scene_type] || DEPTH.ground;
+    box.appendChild(field("Water depth", optButtons("water_depth", V.fields.water_depth, o => `${o[0].toUpperCase() + o.slice(1)}<small>${dl[o]}</small>`)));
+    if (v.water_depth && v.water_depth !== "none")
+      box.appendChild(field("Water motion", optButtons("water_motion", V.fields.water_motion, o => o[0].toUpperCase() + o.slice(1))));
   }
+  box.appendChild(field("Priority", optButtons("priority", V.fields.priority, o => `${PRIO[o]}<small>${o}</small>`)));
   const act = el("div", "actions");
   const send = el("button", "primary", "Send report");
   send.onclick = submit;
@@ -212,11 +240,11 @@ function renderForm() {
 
 function submit() {
   const v = form.vals, cid = activeCall();
-  const need = ["priority", "people", "water_motion"].concat(v.people && v.people !== "0" ? ["water_depth", "worst"] : []);
+  const need = needed(v);
   const missing = need.filter(k => v[k] === undefined);
   if (missing.length) { msg = {text: "Please complete every field.", err: true}; renderForm(); return; }
-  const fields = {priority: v.priority, people: v.people, water_motion: v.water_motion};
-  if (v.people !== "0") { fields.water_depth = v.water_depth; fields.worst = v.worst; }
+  const fields = {};
+  for (const k of need) fields[k] = v[k];
   post("report_submit", {call: cid, fields}).then(r => {
     if (r.ok) { form = {call: null, vals: {}, dirty: false}; msg = {text: `Report for ${cid} sent.`, err: false}; }
     else msg = {text: r.error || "Not sent.", err: true};
