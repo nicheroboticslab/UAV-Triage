@@ -54,6 +54,7 @@ import os
 import sys
 import threading
 import time
+import urllib.request
 from datetime import datetime
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
@@ -132,6 +133,8 @@ IL_AX_PITCH = int(_il.get("axis_pitch", 4))
 IL_AX_ROLL = int(_il.get("axis_roll", 3))
 IL_AX_YAW = int(_il.get("axis_yaw", 0))
 IL_AX_THROTTLE = int(_il.get("axis_throttle", 1))
+IL_AX_DEV_SLIDER = int(_il.get("dev_slider_axis", 2))    # Ben 24 Nov: test-only speed boost (left rear slider)
+DEV_BOOST_MS = 40.0
 IL_SIGN = {k: float(_il.get(f"sign_{k}", 1.0)) for k in ("pitch", "roll", "yaw", "throttle")}
 IL_ALT_PER_TRAVEL_M = float(_il.get("alt_per_travel_m", 30.0))   # full throttle travel (-1 .. +1 = 2.0) = this many metres
 IL_THR_DEADBAND = float(_il.get("throttle_deadband", 0.03))      # ignore throttle noise below this (fraction of +-1)
@@ -157,6 +160,29 @@ IL_END_HOLD_S = float(_il.get("end_hold_s", 5.0))        # held this long: retur
 IL_RTH_ALT_M = float(_il.get("rth_alt_m", 25.0))         # climb to this height above the pad before flying home
 IL_RTH_SPEED = float(_il.get("rth_speed_ms", 10.0))
 IL_BTN_HOLD = int(_il.get("hold_switch_button", 11))
+# Ben 24 Nov (N14), InterLink DX switch functions. 3-position switches report a button
+# in positions 0 and 2 and none in the middle (controllers/spektrum_interlinkdx_summary.txt).
+#   B (1 / - / 2)  speed mode   slow / normal / fast (speed_modes_ms)
+#   C (3 / - / 4)  camera tilt  ahead / 45 deg / straight down (camera_tilt_presets_deg)
+#   D (5 / - / 6)  height       10 / 20 / 30 m above ground (height_presets_m)
+#   F (8 / - / 7)  spotlight    off / normal / wide - read by camera_view.py
+#   trims          camera nudges: upper left/right up 21/25, down 20/24 = tilt;
+#                  lower left/right left 18/22, right 19/23 = pan
+#   I (12)         mouse pointer to the participant portal (study manager /api/focus)
+#   wheel spin 16 / 17  camera zoom out / in - read by camera_view.py
+# Presets act when the switch is MOVED (not at start-up). Speed, camera and I are not
+# operator input for tau; a height preset flies the drone, so it is (it takes control).
+_sw = lambda key, dflt: _il.get(key, dflt)
+IL_SW_SPEED = _sw("speed_switch_buttons", [1, 2])
+IL_SW_TILT = _sw("tilt_switch_buttons", [3, 4])
+IL_SW_HEIGHT = _sw("height_switch_buttons", [5, 6])
+IL_SPEEDS = [float(v) for v in _sw("speed_modes_ms", [7.0, 14.0, 23.0])]
+IL_TILTS = [float(v) for v in _sw("camera_tilt_presets_deg", [0.0, 45.0, 90.0])]
+IL_HEIGHTS = [float(v) for v in _sw("height_presets_m", [10.0, 20.0, 30.0])]
+IL_TRIM_TILT = {21: -5.0, 25: -5.0, 20: 5.0, 24: 5.0}      # button -> degrees (+ = look further down)
+IL_TRIM_PAN = {18: -10.0, 22: -10.0, 19: 10.0, 23: 10.0}
+IL_BTN_FOCUS = int(_il.get("focus_button", 12))
+MANAGER_URL = os.environ.get("UAV_MANAGER_URL", "http://127.0.0.1:8770")
 IL_HOLD_ENABLED = bool(_il.get("hold_switch_enabled", True))
 MIN_ALT_M = 1.0       # never command below 1 m
 IDLE_RESET_S = 0.5    # stopped and centred this long = next input starts a new burst
@@ -326,11 +352,14 @@ class ControllerInput:
         c, s = math.cos(n.manual_yaw), math.sin(n.manual_yaw)
         if STICK_FRAME == "map":                    # stick up = north on the map, whatever the heading
             c, s = 1.0, 0.0
-        vf, vr = fwd * MAX_SPEED, right * MAX_SPEED
+        vmax = min(MAX_SPEED, getattr(self, "_speed_cap", None) or MAX_SPEED)   # N14 speed mode (switch B)
+        if getattr(self, "_dev_boost", False):              # Ben 24 Nov: test-run speed boost (left slider)
+            vmax = DEV_BOOST_MS
+        vf, vr = fwd * vmax, right * vmax
         want = [c * vf - s * vr, s * vf + c * vr]
         wn = math.hypot(*want)
-        if wn > MAX_SPEED:                          # forward + slide combined: cap the total, not each axis
-            want = [w * MAX_SPEED / wn for w in want]
+        if wn > vmax:                               # forward + slide combined: cap the total, not each axis
+            want = [w * vmax / wn for w in want]
         self._v = [approach(self._v[i], want[i], ACCEL_XY, BRAKE_XY, dt) for i in range(2)]
         self._vz = approach(self._vz, up * ALT_RATE, ACCEL_Z, ACCEL_Z, dt)
 
@@ -372,6 +401,8 @@ class ControllerInput:
         g = self.node.gimbal_cmd
         if recentre:
             g[0], g[1] = GIMBAL_HOME
+            if getattr(self, "_tilt_pos", None) is not None:      # Ben 24 Nov: Reset -> switch C's tilt, pan centred
+                g[0] = IL_TILTS[self._tilt_pos]
             return
         g[0] = min(GIMBAL_PITCH_RANGE[1], max(GIMBAL_PITCH_RANGE[0], g[0] + pitch_in * GIMBAL_RATE * dt))
         g[1] = min(GIMBAL_YAW_RANGE[1], max(GIMBAL_YAW_RANGE[0], g[1] + yaw_in * GIMBAL_RATE * dt))
@@ -578,6 +609,83 @@ class ControllerInput:
             n.last_key_time = time.time()
         self._event("operator_hold", "ON (agent off, flight controls off)" if on else "OFF")
 
+    @staticmethod
+    def _pos3(buttons, pair):
+        """3-position switch: 0 if the first button is on, 2 if the second, else 1 (middle)."""
+        a, b = pair
+        if a < len(buttons) and buttons[a]:
+            return 0
+        if b < len(buttons) and buttons[b]:
+            return 2
+        return 1
+
+    def _focus_portal(self):
+        def go():
+            try:
+                req = urllib.request.Request(MANAGER_URL + "/api/focus", data=b"{}",
+                                             headers={"Content-Type": "application/json"})
+                urllib.request.urlopen(req, timeout=3).read()
+            except Exception as e:
+                self._log(f"[CONTROLLER] I button: study manager not reachable ({e!r})")
+        threading.Thread(target=go, daemon=True).start()
+        self._event("focus_portal", "I button")
+
+    def _switch_functions(self, buttons):
+        """N14: act on switch MOVES only. Returns an altitude command (-1..1) while a
+        height preset is being flown, else None."""
+        n = self.node
+        cur = {"speed": self._pos3(buttons, IL_SW_SPEED), "tilt": self._pos3(buttons, IL_SW_TILT),
+               "height": self._pos3(buttons, IL_SW_HEIGHT)}
+        last = getattr(self, "_sw_last", None)
+        self._sw_last = cur
+        self._tilt_pos = cur["tilt"]
+        # Ben 24 Nov: switch positions for the study manager (shown to the experimenter only)
+        on = lambda i: i < len(buttons) and bool(buttons[i])
+        n.switch_state = {
+            "A": "camera" if on(IL_BTN_CAMERA) else "fly",
+            "B": ("slow", "normal", "fast")[cur["speed"]] + f" {IL_SPEEDS[cur['speed']]:.0f} m/s",
+            "C": ("ahead", "45 deg", "down")[cur["tilt"]],
+            "D": f"{IL_HEIGHTS[cur['height']]:.0f} m",
+            "F": ("off", "normal", "wide")[0 if on(8) else 2 if on(7) else 1],
+            "G": ("1x", "2x", "3x")[0 if on(10) else 2 if on(9) else 1] + " zoom",
+            "H": "HOLD" if getattr(n, "operator_hold", False) else ("on" if on(IL_BTN_HOLD) else "off"),
+            "Dev": "40 m/s" if getattr(self, "_dev_boost", False) else "off",
+        }
+        if last is None:                                   # first poll: remember positions only
+            self._speed_cap = IL_SPEEDS[cur["speed"]]
+            self._btn_last = list(buttons)
+            return None
+        if cur["speed"] != last["speed"]:
+            self._speed_cap = IL_SPEEDS[cur["speed"]]
+            self._event("speed_mode", f"{('slow', 'normal', 'fast')[cur['speed']]} {self._speed_cap:.0f} m/s")
+        if cur["tilt"] != last["tilt"] and hasattr(n, "gimbal_cmd"):
+            n.gimbal_cmd[0] = IL_TILTS[cur["tilt"]]
+            self._event("camera_tilt_preset", f"{IL_TILTS[cur['tilt']]:.0f} deg")
+        if cur["height"] != last["height"] and not getattr(n, "block_ended", False):
+            self._alt_goal = IL_HEIGHTS[cur["height"]]
+            self._event("height_preset", f"{self._alt_goal:.0f} m")
+        bl = getattr(self, "_btn_last", [0] * len(buttons))
+        self._btn_last = list(buttons)
+        rise = lambda i: i < len(buttons) and buttons[i] and not (i < len(bl) and bl[i])
+        if hasattr(n, "gimbal_cmd"):
+            for b, d in IL_TRIM_TILT.items():
+                if rise(b):
+                    n.gimbal_cmd[0] = min(GIMBAL_PITCH_RANGE[1], max(GIMBAL_PITCH_RANGE[0], n.gimbal_cmd[0] + d))
+            for b, d in IL_TRIM_PAN.items():
+                if rise(b):
+                    n.gimbal_cmd[1] = min(GIMBAL_YAW_RANGE[1], max(GIMBAL_YAW_RANGE[0], n.gimbal_cmd[1] + d))
+        if rise(IL_BTN_FOCUS):
+            self._focus_portal()
+        goal = getattr(self, "_alt_goal", None)
+        if goal is None or not hasattr(n, "current_pos"):
+            return None
+        agl = -float(n.current_pos[2]) + float(getattr(n, "home_roof_m", 0.0))
+        err = goal - agl
+        if abs(err) < 0.3:
+            self._alt_goal = None
+            return None
+        return max(-1.0, min(1.0, err / 3.0))
+
     def _step_interlink(self, j, buttons, prev, dt):
         def held(i):
             return i < len(buttons) and bool(buttons[i])
@@ -590,6 +698,13 @@ class ControllerInput:
         turn = shape(IL_SIGN["yaw"] * self._axis(j, IL_AX_YAW))
         camera_mode = held(IL_BTN_CAMERA)
         n = self.node
+        preset_up = self._switch_functions(buttons)
+        # Ben 24 Nov: TEST RUNS ONLY - left rear slider (axis 2) at its -1 end = speed boost:
+        # the stick's top speed becomes DEV_BOOST_MS (PX4 cap raised to 40 in test runs only).
+        boost = bool(getattr(n, "dev_test", False)) and self._axis(j, IL_AX_DEV_SLIDER) <= -0.9
+        if boost != getattr(self, "_dev_boost", False):
+            self._event("dev_speed_boost", f"{DEV_BOOST_MS:.0f} m/s" if boost else "off")
+        self._dev_boost = boost
 
         # Ben 23 Nov 16:54: Cancel held 2 s = return home, land, block ends (as Xbox LB+RB).
         # Held 5 s = close the program (tools/stop_session.sh: stop, archive, grade).
@@ -618,6 +733,7 @@ class ControllerInput:
         if want_hold != self._hold:
             self._set_hold(want_hold)
         if self._hold:
+            self._alt_goal = None                  # no height preset while holding
             self._throttle_up(j, dt, use=False)    # re-reference: no jump when H is released
             self._fly(0.0, 0.0, 0.0, 0.0, dt)
             self._camera(-fwd, right, held(IL_BTN_RECENTRE) and changed(IL_BTN_RECENTRE), dt)
@@ -665,6 +781,10 @@ class ControllerInput:
             elif abs(fwd) < CROSS_RATIO * abs(right):
                 fwd = 0.0
             up = self._throttle_up(j, dt, use=True)
+            if up:
+                self._alt_goal = None                      # throttle overrides a height preset
+            elif preset_up is not None:
+                up = preset_up
             self._fly(fwd, right, up, turn, dt)
             if held(IL_BTN_RECENTRE) and changed(IL_BTN_RECENTRE):
                 self._camera(0.0, 0.0, True, dt)

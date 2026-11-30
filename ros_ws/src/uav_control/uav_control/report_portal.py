@@ -14,10 +14,11 @@ label and target (no reasoning text), battery, Condition, flight time; the
 call list (call ID, call text, distance, reported or not); the report form for
 the active call; incoming incident-command requests (secondary tasks).
 
-Report form (E4, §7.6-7.8): fixed entries only, so every report can be scored
-automatically: Priority P1-P4 · People 0-5+ · Water depth None/Low/Medium/Deep
-(asked only when people > 0) · Water motion (Standing/Flowing; None/Standing/
-Flowing when nobody is present) · Worst condition (only when people > 0).
+Report form (E4; standard scenes, Ben 24 Nov, see scenes.py): fixed entries only,
+so every report can be scored automatically: Scene type (none / rooftop / bridge /
+ground / car) · People 1-6 and Water depth none/low/medium/high (type not
+none) · Worst condition mobile/limited/immobile (not car) · Water motion
+standing/flowing (depth not none) · Priority Critical/High/Medium/Low (P1-P4).
 The active call is chosen automatically: the nearest call pin within
 REPORT_RADIUS_M; it is locked while the form is being filled in. A call can be
 reported again; every submission is logged and the grader uses the last one.
@@ -46,6 +47,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import call_sets  # noqa: E402
+import scenes as SC  # noqa: E402
 from log_time import stamped  # noqa: E402
 
 REPO = os.path.expanduser(os.environ.get("UAV_REPO", "~/UAV-Triage"))
@@ -100,13 +102,14 @@ INTENT_LABEL = {"HOLD_SAFE": "Hold position", "CONTINUE_ASSIGNED_TASK": "Continu
 STATE_TEXT = {"MANUAL": "YOU ARE FLYING", "AUTONOMOUS": "AGENT IS FLYING", "RETURNING": "RETURNING HOME",
               "HOLD": "HOLDING", "LANDED": "LANDED"}
 
-# Field definitions shared with the page and the grader
+# Field definitions shared with the page and the grader (scenes.py)
 FIELDS = {
-    "priority": ["P1", "P2", "P3", "P4"],
-    "people": ["0", "1", "2", "3", "4", "5+"],
-    "water_depth": ["None", "Low", "Medium", "Deep"],
-    "water_motion": ["None", "Standing", "Flowing"],
-    "worst": ["none", "mobile", "immobile_responsive", "unresponsive"],
+    "scene_type": SC.SCENE_TYPES,
+    "people": [str(i) for i in range(1, SC.MAX_PEOPLE + 1)],
+    "worst": SC.WORST,
+    "water_depth": SC.DEPTHS,
+    "water_motion": SC.MOTIONS,
+    "priority": SC.PRIORITIES,
 }
 
 
@@ -115,9 +118,14 @@ def load_config():
     sess = json.load(open(sess_path))
     set_id = sess["block"].get("call_set")
     sc = json.load(open(os.path.join(REPO, "scenario.json")))
-    cfg = {"session": sess["block"], "set_id": set_id, "calls": [], "tasks": [], "zones": []}
+    cfg = {"session": sess["block"], "set_id": set_id, "calls": [], "tasks": [], "zones": [], "weather": None}
     if not set_id:
         return cfg
+    try:                                                    # Ben 24 Nov: wind + conditions on screen
+        import weather
+        cfg["weather"] = weather.summary(call_sets.environment(set_id))
+    except Exception as e:
+        print(f"[portal] weather: {e}")
     cs, calls = call_sets.resolve(set_id, sc["home"], float(sc.get("cruise_alt_m", 10.0)))
     text = {c["call_id"]: c.get("details", "") for c in cs["calls"]}
     recv = {c["call_id"]: float(c.get("received_s", c.get("spawn_s", 0)) or 0) for c in cs["calls"]}
@@ -225,10 +233,20 @@ class Portal:
     def ended(self):
         return bool(self.state.get("block_ended")) or self.state.get("egle_state") == "LANDED"
 
+    def _clock(self):
+        """Seconds since START; frozen when the block ends (Ben 24 Nov: return home / block end
+        does not expire open requests - they stay answerable until the run is stopped)."""
+        t = time.time() - self.t0 if self.t0 else 0
+        if self.ended():
+            if getattr(self, "_end_t", None) is None:
+                self._end_t = t
+            return self._end_t
+        return t
+
     def _schedule(self):
         if not self.t0 or self.f_task is None:
             return
-        t = time.time() - self.t0
+        t = self._clock()
         for task in self.cfg["tasks"]:
             st = self.task_status.get(task["id"])
             if st is None and self.ended():
@@ -242,14 +260,15 @@ class Portal:
                 player = play_task_tone()
                 self._w(self.f_task, {"type": "shown", "task": task["id"], "kind": task["kind"],
                                       "tone": player, "snapshot": self.snapshot()})
-            elif st == "shown" and (t >= task["t_s"] + task["expire_s"] or self.ended()):
+            elif st == "shown" and not self.ended() and t >= task["t_s"] + task["expire_s"]:
                 self.task_status[task["id"]] = "expired"
-                self._w(self.f_task, {"type": "expired", "task": task["id"],
-                                      "reason": "block_ended" if self.ended() else "timeout",
+                self._w(self.f_task, {"type": "expired", "task": task["id"], "reason": "timeout",
                                       "snapshot": self.snapshot()})
+            # block ended: open requests are NOT expired; still answerable, timer frozen. Left
+            # unanswered at Stop they stay "shown" and the grader does not count them.
 
     def pending(self):
-        t = time.time() - self.t0 if self.t0 else 0
+        t = self._clock()
         out = []
         for task in self.cfg["tasks"]:
             if self.task_status.get(task["id"]) == "shown":
@@ -301,7 +320,10 @@ class Portal:
                            "intent": intent, "target": wp if (intent and wp not in (None, "None", "BASE")) else None,
                            "battery_pct": s.get("battery_pct"), "battery_low": s.get("battery_low"),
                            "condition_pct": s.get("condition_pct"), "nofly_zone": s.get("nofly_zone"),
-                           "flight_time": s.get("flight_time")},
+                           "flight_time": s.get("flight_time"),
+                           "altitude_m": s.get("altitude_m"), "speed_ms": s.get("speed_ms"),
+                           "switches": s.get("switches"),           # Ben 24 Nov: active modes
+                           "weather": (self.cfg.get("weather") or {}).get("text")},
                 "block": self.cfg["session"].get("block"), "block_ended": self.ended(),
                 "calls": calls, "active_call": active, "locked": bool(self.locked_call),
                 "report_radius_m": REPORT_RADIUS_M, "fields": FIELDS,
@@ -363,15 +385,7 @@ class Portal:
 
     @staticmethod
     def _validate(f):
-        for k in ("priority", "people", "water_motion"):
-            if f.get(k) not in FIELDS[k]:
-                return f"Missing: {k}"
-        if f["people"] != "0":
-            if f.get("water_depth") not in FIELDS["water_depth"] or f.get("worst") not in FIELDS["worst"][1:]:
-                return "Missing: water depth or worst condition"
-            if (f["water_depth"] == "None") != (f["water_motion"] == "None"):
-                return "Water motion must be None exactly when depth is None"
-        return None
+        return SC.validate(f)
 
 
 def make_handler(portal):
