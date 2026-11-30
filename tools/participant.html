@@ -34,48 +34,74 @@ textarea{width:100%;min-height:160px}
 .bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:12px 28px;display:flex;gap:16px;align-items:center;justify-content:flex-end}
 .bar .msg{color:var(--warn);flex:1}
 .go{background:var(--acc);color:#fff;border:none;border-radius:10px;padding:12px 34px;font:inherit;font-weight:600;cursor:pointer}
+.skip{margin-top:6px;background:none;border:1px dashed var(--line);border-radius:8px;color:var(--mute);font:inherit;font-size:14px;padding:4px 12px;cursor:pointer}
+.skip.on{border-style:solid;border-color:var(--warn);color:var(--warn);font-weight:600}
+.lab5{display:grid;gap:8px}.lab5 .opt{height:auto;min-height:48px;padding:6px 8px;font-size:15px}
+.pts{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);margin-top:4px}
+.sl{position:relative;height:46px;border:2px solid #6c7683;border-radius:6px;background:#fff;cursor:pointer}
+.sl .h{position:absolute;top:-6px;width:6px;height:54px;background:var(--sel);border-radius:3px;transform:translateX(-3px)}
+details.help{background:#f7f9fc;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:15px}
+details.help dt{font-weight:600;margin-top:6px}details.help dd{margin:0 0 4px 0;color:var(--mute)}
+.prog{color:var(--mute);font-size:15px;margin-right:auto}
 </style>
 </head>
 <body>
 <div id="v"></div>
 <script>
+// Ben 24 Nov: questionnaire spec v3.0 - one section per screen, every item answered or
+// explicitly skipped ("Prefer not to answer") before Next, sliders without a handle until clicked.
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let tok=null,ans={},t0=0,warned=false,items=[];
+let tok=null,S=null,ans={},skipped={},screens=[],idx=0,t0=0,tsec=0;
 async function poll(){let s;try{s=await (await fetch('/api/participant/state',{cache:'no-store'})).json();}catch(e){return;}
-  if(s.token===tok)return; tok=s.token;ans={};warned=false;t0=Date.now();render(s);}
+  if(s.token===tok)return; tok=s.token;S=s;ans={};skipped={};screens=[];idx=0;t0=Date.now();render();}
 function center(h,p){$('v').innerHTML=`<div class="center"><div><h1>${h}</h1><p>${p}</p></div></div>`;}
-function render(s){
+function items(sec){return sec.items.map(it=>it.id);}
+function render(){const s=S;
   if(s.mode==='waiting')return center('Please wait','The researcher will start the next part shortly.');
   if(s.mode==='thanks')return center('Thank you for taking part','Please let the researcher know you have finished.');
   const head=s.mode==='pre'?'Before you start':s.mode==='final'?'Final questions':(s.heading||'Questions about the block you just flew');
-  const sub=s.mode==='block'?'Please answer right away. Think only about the block you just flew.':'There are no right or wrong answers. You may skip any question you do not want to answer.';
-  items=[];
-  let h=`<div class="wrap"><h1 class="t">${esc(head)}</h1><p class="sub">${esc(sub)}</p>`;
-  for(const sec of s.sections){h+=`<div class="sec"><h2>${esc(sec.title)}</h2><p class="intro">${esc(sec.intro||'')}</p>`;
-    for(const it of sec.items){h+=`<div class="item">${widget(it)}</div>`;}
-    h+='</div>';}
-  h+=`</div><div class="bar"><span class="msg" id="msg"></span><button class="go" onclick="submit()">Submit</button></div>`;
-  $('v').innerHTML=h;window.scrollTo(0,0);}
+  const sec=s.sections[idx];tsec=Date.now();
+  let h=`<div class="wrap"><h1 class="t">${esc(head)}</h1><p class="sub">There are no right or wrong answers. You may skip any question with "Prefer not to answer".</p>`;
+  h+=`<div class="sec"><h2>${esc(sec.title)}</h2>${sec.intro?`<p class="intro">${esc(sec.intro)}</p>`:''}`;
+  if(sec.help)h+=`<details class="help" ${s.first_tlx?'open':''}><summary>What each scale means</summary><dl>${sec.help.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></details>`;
+  for(const it of sec.items)h+=`<div class="item">${widget(it)}<div><button class="skip" data-skip="${it.id}" onclick="skip('${it.id}',this)">Prefer not to answer</button></div></div>`;
+  h+='</div></div>';
+  const last=idx===s.sections.length-1;
+  h+=`<div class="bar"><span class="prog">Page ${idx+1} of ${s.sections.length}</span><span class="msg" id="msg"></span><button class="go" onclick="next()">${last?'Submit':'Next'}</button></div>`;
+  $('v').innerHTML=h;window.scrollTo(0,0);
+  for(const it of sec.items)if(it.type==='slider')initSlider(it);}
 function qline(it){return `<div class="q">${it.label?'<b>'+esc(it.label)+'</b>':''}${esc(it.text)}</div>`;}
+function btn(id,v,txt){return `<button class="opt" data-id="${id}" data-v="${esc(v)}" onclick="pick(this)">${txt}</button>`;}
 function widget(it){
-  if(it.type==='yesno'){it.rows.forEach(r=>items.push(r[0]));
-    return `<div class="q">${esc(it.text)}</div><table class="yn">`+it.rows.map(([id,t])=>`<tr><td>${esc(t)}</td><td><div class="choice">${it.options.map(o=>`<button class="opt" data-id="${id}" data-v="${esc(o)}" onclick="pick(this)">${esc(o)}</button>`).join('')}</div></td></tr>`).join('')+'</table>';}
-  items.push(it.id);
   if(it.type==='tlx')return qline(it)+`<div class="tlxwrap"><div class="tlx">${Array.from({length:21},(_,k)=>`<button data-id="${it.id}" data-v="${k*5}" onclick="pick(this)" aria-label="${k*5}"></button>`).join('')}</div></div><div class="tlxanc"><span>${esc(it.lo)}</span><span>${esc(it.hi)}</span></div>`;
-  if(it.type==='scale'){let o='';for(let v=it.min;v<=it.max;v++)o+=`<button class="opt" data-id="${it.id}" data-v="${v}" onclick="pick(this)">${v}</button>`;
+  if(it.type==='slider')return qline(it)+`<div class="sl" id="sl_${it.id}"></div><div class="tlxanc"><span>${esc(it.lo)}</span><span>${esc(it.hi)}</span></div>`;
+  if(it.type==='scale'&&it.labels){let o='';for(let v=it.min;v<=it.max;v++)o+=btn(it.id,v,`${v}<br>${esc(it.labels[v-it.min])}`);
+    return qline(it)+`<div class="lab5" style="grid-template-columns:repeat(${it.max-it.min+1},1fr)">${o}</div>`;}
+  if(it.type==='scale'){let o='';for(let v=it.min;v<=it.max;v++){const pl=it.point_labels&&it.point_labels[v];o+=btn(it.id,v,pl?`${v}<br><small>${esc(pl)}</small>`:v);}
+    if(it.point_labels)return qline(it)+`<div class="lab5" style="grid-template-columns:repeat(${it.max-it.min+1},1fr)">${o}</div>`;
     return qline(it)+`<div class="scale"><span class="anc r">${esc(it.lo)}</span>${o}<span class="anc">${esc(it.hi)}</span></div>`;}
-  if(it.type==='choice')return qline(it)+`<div class="choice">${it.options.map(o=>`<button class="opt" data-id="${it.id}" data-v="${esc(o)}" onclick="pick(this)">${esc(o)}</button>`).join('')}</div>`+(it.other?`<input type="text" id="${it.id}_other" placeholder="Self-describe (optional)" style="margin-top:8px;width:320px" oninput="ans['${it.id}_other']=this.value">`:'');
-  if(it.type==='number')return qline(it)+`<input type="number" min="${it.min}" max="${it.max}" style="width:120px" oninput="ans['${it.id}']=this.value===''?undefined:Number(this.value)">`;
-  if(it.type==='text')return `<textarea oninput="ans['${it.id}']=this.value"></textarea>`;
+  if(it.type==='choice')return qline(it)+`<div class="choice">${it.options.map(o=>btn(it.id,o,esc(o))).join('')}</div>`;
+  if(it.type==='number')return qline(it)+`<input type="number" min="${it.min}" max="${it.max}" style="width:120px" oninput="setv('${it.id}',this.value===''?undefined:Number(this.value))">`;
+  if(it.type==='text')return qline(it)+`<textarea oninput="setv('${it.id}',this.value||undefined)"></textarea>`;
   return '';}
+function initSlider(it){const el=$('sl_'+it.id);
+  el.onclick=e=>{const r=el.getBoundingClientRect();let v=Math.round(((e.clientX-r.left)/r.width)*(it.max-it.min)/it.step)*it.step+it.min;
+    v=Math.max(it.min,Math.min(it.max,v));el.innerHTML=`<div class="h" style="left:${(v-it.min)/(it.max-it.min)*100}%"></div>`;setv(it.id,v);};}
+function setv(id,v){ans[id]=v;if(v!==undefined){delete skipped[id];const b=document.querySelector(`[data-skip="${id}"]`);if(b)b.classList.remove('on');}$('msg').textContent='';}
 function pick(b){const id=b.dataset.id;document.querySelectorAll(`[data-id="${id}"]`).forEach(x=>x.classList.remove('on'));b.classList.add('on');
-  const v=b.dataset.v;ans[id]=isNaN(Number(v))?v:Number(v);warned=false;$('msg').textContent='';}
-async function submit(){const un=items.filter(i=>ans[i]===undefined||ans[i]==='');
-  const required=un.filter(i=>!/^G1$/.test(i));
-  if(required.length&&!warned){warned=true;$('msg').textContent=`${required.length} question(s) not answered. Press Submit again to continue without them, or answer them first.`;return;}
+  const v=b.dataset.v;setv(id,isNaN(Number(v))?v:Number(v));}
+function skip(id,b){skipped[id]=true;delete ans[id];b.classList.add('on');
+  document.querySelectorAll(`[data-id="${id}"]`).forEach(x=>x.classList.remove('on'));const sl=$('sl_'+id);if(sl)sl.innerHTML='';$('msg').textContent='';}
+async function next(){const sec=S.sections[idx];
+  const opt=new Set(sec.items.filter(it=>it.optional||it.type==='text').map(it=>it.id));   // free text is optional
+  const open=items(sec).filter(i=>(ans[i]===undefined||ans[i]==='')&&!skipped[i]&&!opt.has(i));
+  if(open.length){$('msg').textContent=`Please answer each question, or choose "Prefer not to answer" (${open.length} left).`;return;}
+  screens.push({section:sec.id,shown:new Date(tsec).toISOString(),done:new Date().toISOString(),seconds:Math.round((Date.now()-tsec)/1000)});
+  if(idx<S.sections.length-1){idx++;render();return;}
+  const sk=Object.keys(skipped);
   const r=await (await fetch('/api/participant/submit',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({token:tok,answers:ans,unanswered:un,seconds:Math.round((Date.now()-t0)/1000)})})).json();
+    body:JSON.stringify({token:tok,answers:ans,skipped:sk,unanswered:sk,screens,seconds:Math.round((Date.now()-t0)/1000)})})).json();
   if(!r.ok)$('msg').textContent=r.out||'Could not save - please tell the researcher.';else poll();}
 poll();setInterval(poll,1000);
 </script>

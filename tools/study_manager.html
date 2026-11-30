@@ -35,11 +35,22 @@ button.b.stop{background:#4d2422;border-color:#7a3631}button.b:disabled{opacity:
 table{width:100%;border-collapse:collapse;font-size:13px}
 td,th{padding:3px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{color:var(--mute);font-weight:500;font-size:12px}
-tr.cur td{background:#1f2c39}
+tr.cur td{background:#24507a;color:#fff;font-weight:600}
+#next{margin-top:10px;padding:8px 10px;border:2px solid #5aa7e6;border-radius:6px;background:#132232;white-space:pre-wrap;font-size:13px;line-height:1.35}
+#next.warn{border-color:#e5a54c}
+#next b.h{display:block;color:#5aa7e6;font-size:11px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:2px}
+section.thin{padding:6px 10px}
+section.thin h2{display:inline;margin:0 8px 0 0;font-size:11px}
+section.thin .b{padding:3px 8px;font-size:12px}
+section.thin .out{margin-top:4px}
 .kv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .kv div{background:#0e1216;border-radius:6px;padding:7px 9px}
 .kv b{display:block;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
 .kv span{color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.grade{margin-top:8px;padding:6px 9px;background:#0e1216;border-radius:6px;font-size:13px}.grade b{font-size:17px}
+.sw{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.sw div{background:#0e1216;border:2px solid var(--line);border-radius:6px;padding:4px 8px;font-size:12px}
+.sw div b{display:block;font-size:14px}.sw div.std{border-color:var(--ok)}.sw div.off{border-color:var(--warn);background:#2a2110}
+.sw span{color:var(--mute);font-size:10px;text-transform:uppercase;letter-spacing:.06em}
 .lo{color:var(--warn)}.crit{color:var(--bad)}.okc{color:var(--ok)}
 .chips span{display:inline-block;padding:1px 8px;margin:2px;border-radius:9px;background:#26303b;font-size:12px}
 .chips span.rep{background:#1d4a33}.chips span.shown{background:#5a4718}.chips span.answered{background:#1d4a33}
@@ -67,7 +78,7 @@ tr.cur td{background:#1f2c39}
   <span id="run" class="pill">…</span>
   <span id="sess" class="muted"></span>
   <span id="rid" class="muted"></span>
-  <div class="tabs"><button id="tRun" class="on" onclick="tab('run')">Run</button><button id="tSet" onclick="tab('set')">Settings</button>
+  <div class="tabs"><button id="tRun" class="on" onclick="tab('run')">Run</button><button id="tSet" onclick="tab('set')">Settings</button><button onclick="window.open('/grades','egle_grades')">Grades</button>
     <button class="b stop" style="margin-left:12px" onclick="if(confirm('Exit the study? A running block is stopped (archived, graded) and all study windows close.'))post('/api/exit',{},'sOut')">Exit</button></div>
 </header>
 
@@ -80,15 +91,10 @@ tr.cur td{background:#1f2c39}
         <div style="flex:.6"><label>Sequence</label><input id="seq" disabled></div>
       </div>
       <table id="blocks" style="margin-top:8px"></table>
-      <details style="margin-top:10px"><summary class="muted">Test block (no participant)</summary>
-        <div class="row" style="margin-top:6px">
-          <div><label>Call set</label><select id="tset"></select></div>
-          <div><label>Tau</label><select id="ttau"></select></div>
-          <div style="flex:.7"><button class="b" onclick="setTest()">Set</button></div>
-        </div>
-      </details>
-      <div class="row" style="margin-top:12px">
-        <button class="b go" id="bLaunch" onclick="post('/api/launch',{},'sOut')">1 · Launch</button>
+      <label style="display:flex;gap:6px;align-items:center;margin-top:10px;color:var(--text)"><input type="checkbox" id="tmode" style="width:auto" onchange="drawBlocks()"> Test run: use the block above, but log it as TEST (not as the participant)</label>
+      <div id="next"><b class="h">Next Launch will start</b><span id="nextTxt">–</span></div>
+      <div class="row" style="margin-top:10px">
+        <button class="b go" id="bLaunch" onclick="launchGo()">1 · Launch</button>
         <button class="b go" id="bStart" onclick="post('/api/start',{},'sOut')">2 · Start</button>
         <button class="b stop" onclick="if(confirm('Stop this run (stop, archive, grade)?'))post('/api/stop',{},'sOut')">Stop</button>
       </div>
@@ -99,39 +105,6 @@ tr.cur td{background:#1f2c39}
       <div class="small muted" id="ctlc"></div>
       <div id="sOut" class="out"></div>
     </section>
-    <section>
-      <h2>Participant screen</h2>
-      <div class="small muted" id="pstate">–</div>
-      <div class="row" style="flex-wrap:wrap;margin-top:6px">
-        <button class="b" onclick="pm('pre')">Background (A)</button>
-        <button class="b" onclick="pm('block')">Last block</button>
-        <button class="b" onclick="pm('final')">Final (F, G)</button>
-        <button class="b" onclick="pm('waiting')">Waiting</button>
-      </div>
-      <div class="row" style="margin-top:6px"><button class="b" onclick="post('/api/focus',{},'pOut')">Mouse to participant</button><button class="b" onclick="post('/api/q_export',{},'pOut')">Export CSV</button></div>
-      <div id="pOut" class="out"></div>
-    </section>
-    <section>
-      <h2>Tools</h2>
-      <div class="row" style="flex-wrap:wrap">
-        <button class="b" onclick="tool('displays')">Monitors</button>
-        <button class="b" onclick="tool('sync')">Sync session.json</button>
-        <button class="b" onclick="tool('spawns_check')">Spawns check</button>
-      </div>
-      <div class="row" style="flex-wrap:wrap;margin-top:6px">
-        <button class="b" onclick="tool('make_tasks')">make_tasks.py</button>
-        <button class="b" onclick="tool('check_build')">Build check</button>
-        <button class="b" onclick="tool('llm_bench')">LLM bench</button>
-      </div>
-      <div id="tOut" class="out"></div>
-    </section>
-    <section style="flex:1">
-      <h2>Notes (this block)</h2>
-      <textarea id="note" placeholder="e.g. participant asked about the map; drone clipped no-fly zone at T+4m"></textarea>
-      <div class="row" style="margin-top:6px"><button class="b" onclick="saveNote()">Save note</button></div>
-      <div id="nOut" class="out"></div>
-      <div id="notes" class="ev" style="margin-top:8px"></div>
-    </section>
   </div>
 
   <div class="col">
@@ -140,6 +113,8 @@ tr.cur td{background:#1f2c39}
       <div class="kv">
         <div><span>Flight</span><b id="ft">–</b></div>
         <div><span>Mode</span><b id="mode" style="font-size:15px">–</b></div>
+        <div><span>Altitude</span><b id="alt">–</b></div>
+        <div><span>Speed</span><b id="spd">–</b></div>
         <div><span>Battery</span><b id="bat">–</b></div>
         <div><span>Condition</span><b id="cond">–</b></div>
         <div><span>Target</span><b id="tgt">–</b></div>
@@ -147,10 +122,22 @@ tr.cur td{background:#1f2c39}
         <div><span>Reclaims</span><b id="rc">–</b></div>
         <div><span>AI decisions</span><b id="nd">–</b></div>
       </div>
+      <div id="wxm" class="grade" style="color:var(--mute)"></div>
+      <div id="akey" class="grade"></div>
+      <div id="lg" class="grade"></div>
+      <div id="grade" class="grade"></div>
+      <div id="sw" class="sw" title="Participant's controller switches (Ben 24 Nov). Amber = not in the usual position."></div>
       <div id="zone" class="crit" style="margin-top:6px"></div>
       <label>Calls (dispatched · <span class="okc">reported</span>)</label><div id="calls" class="chips"></div>
       <label>Secondary tasks</label><div id="tasks" class="chips"></div>
       <label>Participant in portal</label><div id="pfocus" class="muted">–</div>
+    </section>
+    <section>
+      <h2>Notes (this block)</h2>
+      <textarea id="note" rows="2" placeholder="e.g. participant asked about the map; drone clipped no-fly zone at T+4m"></textarea>
+      <div class="row" style="margin-top:6px"><button class="b" onclick="saveNote()">Save note</button></div>
+      <div id="nOut" class="out"></div>
+      <div id="notes" class="ev" style="margin-top:8px"></div>
     </section>
     <section style="flex:1">
       <h2>Events</h2>
@@ -158,18 +145,45 @@ tr.cur td{background:#1f2c39}
     </section>
   </div>
 
-  <section>
+  <div class="col">
+    <section class="thin">
+      <h2>Participant screen</h2><span class="small muted" id="pstate">–</span>
+      <div class="row" style="flex-wrap:wrap;margin-top:4px;gap:4px">
+        <button class="b" onclick="pm('pre')">Background (A, P)</button>
+        <button class="b" onclick="pm('block')">Last block</button>
+        <button class="b" onclick="pm('final')">Final (F)</button>
+        <button class="b" onclick="pm('waiting')">Waiting</button>
+        <button class="b" onclick="post('/api/focus',{},'pOut')">Mouse to participant</button>
+        <button class="b" onclick="post('/api/q_export',{},'pOut')">Export CSV</button>
+      </div>
+      <div id="pOut" class="out"></div>
+    </section>
+    <section class="thin">
+      <h2>Tools</h2>
+      <div class="row" style="flex-wrap:wrap;margin-top:4px;gap:4px">
+        <button class="b go" onclick="post('/api/editor',{},'tOut')">Scenario editor</button>
+        <button class="b" onclick="tool('make_tasks')">make_tasks.py</button>
+        <button class="b" onclick="tool('check_build')">Build check</button>
+        <button class="b" onclick="tool('llm_bench')">LLM bench</button>
+        <button class="b" onclick="tool('displays')">Monitors</button>
+        <button class="b" onclick="tool('sync')">Sync session.json</button>
+        <button class="b" onclick="tool('spawns_check')">Spawns check</button>
+      </div>
+      <div id="tOut" class="out"></div>
+    </section>
+  <section style="flex:1">
     <h2><span id="decTitle">AI decisions</span> <span class="muted" id="decsum" style="text-transform:none;letter-spacing:0"></span></h2>
     <div id="decs"><div class="muted">No decisions in this run yet.</div></div>
   </section>
+  </div>
 </main>
 
 <main id="vSet" class="settings" hidden>
   <p class="help">Edits study.json (<span id="cpath"></span>). Each save keeps a backup in logs/study_backups/. Programs read study.json at launch, so a change applies to the next block. Changing agent, battery, controls or camera values changes the build: re-freeze before main-study participants. The session section is set on the Run tab.</p>
   <div class="sec"><section><h3>Displays</h3>
-    <p class="help">Numbers as in Ubuntu Settings &gt; Displays (built-in screen first, then left to right). Check with Identify. Saved by connector name.</p>
+    <p class="help">Numbers as in Ubuntu Settings &gt; Displays (built-in screen first, then left to right). Check with Identify. Saved by connector name; open windows move at once.</p>
     <div id="disp"></div>
-    <div class="row" style="margin-top:8px;max-width:520px"><button class="b go" onclick="saveDisp()">Save displays</button><button class="b" onclick="post('/api/identify',{},'dOut')">Identify screens</button></div>
+    <div class="row" style="margin-top:8px;max-width:520px"><button class="b go" onclick="saveDisp()">Apply</button><button class="b" onclick="post('/api/identify',{},'dOut')">Identify screens</button></div>
     <div id="dOut" class="out"></div></section></div>
   <div id="cfg"></div>
 </main>
@@ -186,17 +200,21 @@ const tauTxt=t=>t===null||t===undefined?'control':t+' s';
 
 async function loadP(){P=await j('/api/participants');
   $('pid').innerHTML=Object.keys(P.participants).map(p=>`<option>${p}</option>`).join('');
-  $('tset').innerHTML=P.sets.map(s=>`<option>${s}</option>`).join('');
+
   const ks=Object.keys(P.participants);$('pid').value=ks.includes('P08')?'P08':ks[0];
-  $('ttau').innerHTML=['control',...P.tau_levels].map(t=>`<option>${t}</option>`).join('');
+
   drawBlocks();}
 function drawBlocks(){const p=P.participants[$('pid').value];if(!p){$('blocks').innerHTML='';return;}
   $('seq').value=p.sequence;
   $('blocks').innerHTML='<tr><th>Block</th><th>Set</th><th>Tau</th><th>Condition</th><th></th></tr>'+p.blocks.map(b=>{
     const cur=curSess.participant===$('pid').value&&curSess.block===b.block;
-    return `<tr class="${cur?'cur':''}"><td>${b.block}</td><td>${b.call_set}</td><td>${tauTxt(b.tau_s)}</td><td>${b.condition}</td>
-    <td><button class="b" onclick="setBlock(${b.block})">${cur?'Set again':'Set'}</button></td></tr>`}).join('');}
-async function setBlock(b){await post('/api/session',{participant:$('pid').value,block:b},'sOut');poll();}
+    return `<tr class="${cur?'cur':''}"><td>${b.block===0?'Training':b.block}</td><td>${b.call_set}</td><td>${tauTxt(b.tau_s)}</td><td>${b.condition}</td>
+    <td><button class="b" onclick="setBlock(${b.block})">${$('tmode').checked?'Set as test':cur?'Set again':'Set'}</button></td></tr>`}).join('');}
+async function setBlock(b){await post('/api/session',{participant:$('pid').value,block:b,test:$('tmode').checked},'sOut');poll();nextLaunch(true);}
+async function launchGo(){const r=await j('/api/launch_preview');
+  const msg='Launch this?\n\n'+r.text+(r.warnings.length?'\n\nWARNING:\n- '+r.warnings.join('\n- '):'');
+  $('sOut').textContent=r.text+(r.warnings.length?'\n\nWARNING:\n- '+r.warnings.join('\n- '):'');$('sOut').classList.toggle('bad',r.warnings.length>0);
+  if(!confirm(msg))return;post('/api/launch',{},'sOut');}
 async function setTest(){await post('/api/session',{test:true,call_set:$('tset').value,tau:$('ttau').value},'sOut');poll();}
 async function tool(n){$('tOut').textContent='running '+n+' …';const r=await post('/api/tool',{name:n},'tOut');
   if(r.ok&&/started/.test(r.out||'')){const iv=setInterval(async()=>{const s=await j('/api/job/'+n);
@@ -211,7 +229,11 @@ async function loadNotes(){const n=await j('/api/notes');$('notes').innerHTML=n.
   `<div>${esc(x.wall_iso.slice(11))} ${esc(x.flight_time||'')} · ${esc(x.text)}</div>`).join('');}
 
 function pct(el,v,lo,cr){const e=$(el);e.textContent=v==null?'–':v.toFixed(1)+'%';e.className=v==null?'':v<=cr?'crit':v<=lo?'lo':'';}
-async function poll(){let s;try{s=await j('/api/status');}catch(e){$('run').textContent='manager offline';$('run').className='pill stale';return;}
+let _nextT=0;
+async function nextLaunch(force){if(!force&&Date.now()-_nextT<4000)return;_nextT=Date.now();
+  try{const r=await j('/api/launch_preview');$('nextTxt').textContent=r.text+(r.warnings.length?'\n⚠ '+r.warnings.join('\n⚠ '):'');
+    $('next').classList.toggle('warn',r.warnings.length>0);}catch(e){}}
+async function poll(){nextLaunch();let s;try{s=await j('/api/status');}catch(e){$('run').textContent='manager offline';$('run').className='pill stale';return;}
   const r=$('run');r.textContent=s.run+(s.run==='stale'?` (${s.state_age_s}s)`:'');
   r.className='pill '+(s.run==='live'?'live':s.run==='stale'?'stale':s.run==='block ended'?'ended':s.run==='waiting for START'?'wait':'');
   $('bStart').disabled=s.run!=='waiting for START';
@@ -222,7 +244,28 @@ async function poll(){let s;try{s=await j('/api/status');}catch(e){$('run').text
   $('bLaunch').disabled=s.stack;
   const d=s.dash||{};$('ft').textContent=d.flight_time||'–';
   $('mode').textContent=(d.egle_state||'–')+(d.llm_running?' · thinking':'');
+  $('alt').textContent=d.altitude_m!=null?Math.round(d.altitude_m)+' m':'–';
+  $('spd').textContent=d.speed_ms!=null?d.speed_ms.toFixed(1)+' m/s'+(d.vspeed_ms?` (${d.vspeed_ms>0?'+':''}${d.vspeed_ms.toFixed(1)} up)`:''):'–';
   pct('bat',d.battery_pct,15,10);pct('cond',d.condition_pct,50,25);
+  $('wxm').textContent=s.weather?('Weather: '+s.weather):'';
+  {const A=s.active_key,FN={scene_type:'Scene',setting:'Scene',people:'People',worst:'Worst condition',water_depth:'Water depth',water_motion:'Water motion',priority:'Priority'};
+   $('akey').innerHTML=!A?'':(A.error?`<span class="crit">Answer key error: ${A.error}</span>`:(!A.call?'<span style="color:var(--mute)">Active scene: none (no call within 150 m)</span>':
+     `<b>Active scene ${A.call}</b> <span style="color:var(--mute)">${A.location||''}${A.scene_name?' · '+A.scene_name:''} · ${A.dist_m} m${A.locked?' · report open':''}${A.reported?' · already reported':''}</span><br>`+
+     Object.entries(A.key||{}).map(([k,v])=>`${FN[k]||k}: <b>${v??'–'}</b>`).join(' · ')));}
+  {const L=s.live_grades;$('lg').innerHTML=!L?'':(L.error?`<span class="crit">Live grading error: ${L.error}</span>`:
+     (!L.rows.length?'<span style="color:var(--mute)">Live grades: no reports filed yet</span>':
+     `<b>Live grades: ${L.points} pts</b><table style="width:100%;font-size:12px;margin-top:4px"><tr style="color:var(--mute)"><td>Call</td><td>Key</td><td>Answered</td><td>Fields</td><td>Points</td><td>Wrong</td></tr>`+
+     L.rows.map(r=>`<tr><td>${r.call}</td><td>${r.truth||'–'}</td><td class="${r.answer_priority===r.truth?'okc':'crit'}">${r.answer_priority||'–'}</td>`+
+       `<td class="${r.correct===r.scored?'okc':'lo'}">${r.correct}/${r.scored}</td><td>${r.points}/${r.max}</td>`+
+       `<td>${r.wrong.map(w=>`${w.field}: ${w.answer??'–'} (key ${w.key??'–'})`).join('; ')||'–'}</td></tr>`).join('')+'</table>'));}
+  {const g=s.grade;$('grade').innerHTML=g&&g.score!=null?`<span style="color:var(--mute)">Last graded run ${g.run_id} · ${g.participant||'TEST'}${g.block?' block '+g.block:''} · set ${g.set_id}:</span> <b>score ${g.score} of ${g.max}</b> · calls ${g.calls} · fields ${g.fields} · tasks ${g.tasks}`+
+     (g.missed&&g.missed.length?` · <span class="crit">missed P1/P2 ${g.missed.join(' ')}</span>`:'')+(g.survived===false?' · <span class="crit">vehicle lost</span>':'')+
+     (g.parts?`<br><span style="color:var(--mute);font-size:11px">${Object.entries(g.parts).map(([k,v])=>k+' '+v).join(' · ')}</span>`:''):'';}
+  {const W=d.switches,L={A:'A Fly/Cam',B:'B Speed',C:'C Tilt',D:'D Height',F:'F Light',G:'G Zoom',H:'H Hold'},
+         STD={A:'fly',B:'normal',C:'45 deg',D:'10 m',F:'normal',G:'1x',H:'off'};
+   $('sw').innerHTML=W?Object.keys(L).map(k=>{const v=W[k]??'–',ok=String(v).startsWith(STD[k]);
+     return `<div class="${ok?'std':'off'}"><span>${L[k]}</span><b>${v}</b></div>`}).join(''):
+     '<div><span>Controller</span><b>no switch data (InterLink only, while a run is up)</b></div>';}
   $('tgt').textContent=d.current_wp||d.llm_wp_name||'–';
   ['tk','rc','nd'].forEach(k=>$(k).textContent='–');
   if(s.active){$('tk').textContent=s.counts.takeovers;$('rc').textContent=s.counts.reclaims;$('nd').textContent=s.counts.ai_decisions;}
@@ -282,6 +325,19 @@ async function loadCtl(){try{const c=await j('/api/controller');
   $('ctlc').textContent='Connected: '+(c.connected.join(', ')||'none');}catch(e){}}
 loadP();poll();pollDec();loadNotes();pstate();setInterval(pstate,2000);loadCtl();setInterval(async()=>{try{const c=await j('/api/controller');$('ctlc').textContent='Connected: '+(c.connected.join(', ')||'none');}catch(e){}},5000);
 setInterval(poll,1000);setInterval(pollDec,2000);
+</script>
+<!-- Ben 24 Nov: grade report shown over the manager after Stop (same time as the questionnaire) -->
+<div id="gpop" style="display:none;position:fixed;inset:0;z-index:9999;background:#0f1317">
+  <iframe id="gframe" style="width:100%;height:100%;border:0"></iframe></div>
+<script>
+let gpopSeen=null;
+function gradePopup(p){if(!p||!p.run_id||p.run_id===gpopSeen)return;
+  if(gpopSeen===null){gpopSeen=p.run_id;return;}           // already shown before this page was loaded
+  gpopSeen=p.run_id;document.getElementById('gframe').src='/grades?run='+encodeURIComponent(p.run_id)+'&embed=1';
+  document.getElementById('gpop').style.display='block';}
+window.addEventListener('message',e=>{if(e.data==='closeGrades'){document.getElementById('gpop').style.display='none';document.getElementById('gframe').src='about:blank';}});
+setInterval(async()=>{try{const s=await (await fetch('/api/status',{cache:'no-store'})).json();
+  if(gpopSeen===null)gpopSeen=(s.grade_popup&&s.grade_popup.run_id)||'';else gradePopup(s.grade_popup);}catch(e){}},2000);
 </script>
 </body>
 </html>
