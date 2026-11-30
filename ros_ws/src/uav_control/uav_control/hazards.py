@@ -95,7 +95,46 @@ class ConditionMonitor:
             for gx in range(int(math.floor(b["bbox"][0] / GRID)), int(math.floor(b["bbox"][1] / GRID)) + 1):
                 for gy in range(int(math.floor(b["bbox"][2] / GRID)), int(math.floor(b["bbox"][3] / GRID)) + 1):
                     self.grid.setdefault((gx, gy), []).append(b)
+        self.tgrid = {}                    # Ben 24 Nov: trees by grid cell, for top_along()
+        for t in self.trees:
+            self.tgrid.setdefault((int(math.floor(t["x"] / GRID)), int(math.floor(t["y"] / GRID))), []).append(t)
         self.ok = True
+
+    def top_along(self, pts, corridor_m=10.0, step_m=5.0, max_m=None):
+        """Ben 24 Nov: highest obstacle top (m above ground: tree crowns, buildings, scene
+        objects) within corridor_m of the polyline pts [(e, n), ...], up to max_m along it.
+        Used by the agent to climb over forests and tall buildings ahead."""
+        samples, walked = [], 0.0
+        for (ax, ay), (bx, by) in zip(pts[:-1], pts[1:]):
+            L = math.hypot(bx - ax, by - ay)
+            k = max(1, int(L / step_m))
+            for i in range(k + 1):
+                if max_m is not None and walked + L * i / k > max_m:
+                    break
+                samples.append((ax + (bx - ax) * i / k, ay + (by - ay) * i / k))
+            walked += L
+            if max_m is not None and walked > max_m:
+                break
+        if not samples and pts:
+            samples = [pts[0]]
+        top, seen_b, seen_t = 0.0, set(), set()
+        for e, n in samples:
+            cells = [(int(math.floor(e / GRID)) + dx, int(math.floor(n / GRID)) + dy)
+                     for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+            for c in cells:
+                for t in self.tgrid.get(c, ()):
+                    if id(t) not in seen_t and math.hypot(e - t["x"], n - t["y"]) <= t["r"] + corridor_m:
+                        seen_t.add(id(t))
+                        top = max(top, t["zc"] + t["r"])
+                for b in self.grid.get(c, ()):
+                    x0, x1, y0, y1 = b["bbox"]
+                    if id(b) not in seen_b and x0 - corridor_m <= e <= x1 + corridor_m and y0 - corridor_m <= n <= y1 + corridor_m:
+                        seen_b.add(id(b))
+                        top = max(top, float(b["h"]))
+        for bx in self.boxes:
+            if any(math.hypot(e - bx["x"], n - bx["y"]) <= max(bx["sx"], bx["sy"]) / 2 + corridor_m for e, n in samples):
+                top = max(top, bx["z"] + bx["sz"] / 2)
+        return top
 
     # ---------------- geometry
     def zone_at(self, e, n):
