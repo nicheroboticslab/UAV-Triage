@@ -31,6 +31,17 @@ PARAMS = {
     "COM_LOW_BAT_ACT": (0, "int"),
 }
 
+# Ben 24 Nov: test runs only - raise the horizontal cap to 40 m/s for the dev fast-fly
+# (left rear slider). Operator (switch B) and agent stay capped at 23 m/s by their own code.
+try:
+    import json as _json, os as _os
+    _b = _json.load(open(_os.path.expanduser(_os.environ.get("UAV_SESSION", "~/UAV-Triage/session.json"))))["block"]
+    if _b.get("test"):
+        PARAMS["MPC_XY_VEL_MAX"] = (40.0, "real")
+        print("Test run: MPC_XY_VEL_MAX 40 m/s (dev fast-fly)")
+except Exception:
+    pass
+
 INT32 = mavutil.mavlink.MAV_PARAM_TYPE_INT32
 REAL32 = mavutil.mavlink.MAV_PARAM_TYPE_REAL32
 
