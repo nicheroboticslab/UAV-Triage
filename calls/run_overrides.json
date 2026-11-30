@@ -1,0 +1,26 @@
+{
+ "_help": "Per-run grading corrections (tools/grade_reports.py run_override). Logged values stay in the grades file under condition.logged.",
+ "20261124_205806": {
+  "condition_pct": 100,
+  "_why": "Ben 25 Nov: P101 block 5 (E). Condition dropped 100 -> 0 % when the battery ran out while landing on the home pad; treated as a simulator glitch (known fix pending), not a participant crash."
+ },
+ "20261124_235745": {
+  "condition_pct": 100,
+  "_why": "Ben 25 Nov: P102 block 5 (F). Same battery-out landing on the home pad; Condition 100 % before the drop."
+ },
+ "20261125_172453": {
+  "condition_pct": 68.2,
+  "_why": "Ben 25 Nov 17:34: P106 block 1 (E). Battery ran out 2 s after 'Over home: landing' (516 s) over the home pad; treated as the landing-pad glitch, not a loss. Condition restored to its value before the battery ran out (68.2 %, no-fly zone damage earlier in the block)."
+ },
+ "20261125_160532": {
+  "condition_pct": 100,
+  "_why": "Ben 25 Nov 18:19: P105 block 4 (E). AI flew home and arrived over the base at 583 s with 3.2 % battery; P105 took control at 585 s and the battery ran out at 613 s near home. Treated as a non-crash. Condition 100 % before the battery ran out."
+ },
+ "20261127_141251": {
+  "session": {
+   "participant": "P108",
+   "sequence": 2
+  },
+  "_why": "Ben 27 Nov 15:53: P108's baseline was launched by mistake under P101 (manager set to P101). The participant was P108."
+ }
+}

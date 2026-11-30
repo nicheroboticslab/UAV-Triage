@@ -10,21 +10,21 @@
     ],
     "episode_min_s": 0.5,
     "block": {
-      "participant": null,
-      "sequence": null,
-      "block": null,
-      "condition": "test",
-      "call_set": "A",
-      "tau_s": 4.0
+      "participant": "P110",
+      "sequence": 4,
+      "block": 6,
+      "condition": "tau_2",
+      "call_set": "C",
+      "tau_s": 2.0
     }
   },
   "displays": {
     "_help": "Monitor per participant window: number in `xrandr --listmonitors` order (1 = first), an output name such as \"HDMI-1\", \"leftN\" = N-th monitor from the left, or \"leftmost\" / \"rightmost\". Check with: python3 tools/displays.py. Ben 18 Nov: portal = monitor 3, camera (projector view) = monitor 2 (was leftmost / rightmost).",
     "portal": "DVI-I-2-1",
-    "camera": "DP-1-0.5",
+    "camera": "DP-0.6",
     "_was": "displays.json",
-    "manager": "DP-1-0.6",
-    "_by": "Ben 23 Nov 18:24 (Ubuntu display numbers): 1 = laptop eDP-1, 2 = participant monitor DVI-I-2-1 (portal), 3 = manager screen DP-1-0.6, 4 = projector DP-1-0.5 (camera). Set by connector name; edit in the study manager."
+    "manager": "eDP-1-1",
+    "_by": "Set in the study manager by connector name (Ubuntu display numbers: tools/display_info.py)."
   },
   "agent": {
     "_help": "Agent routing and hold settings (agent_planner.py, F2/G3; Ben 24 Oct). Value of a call = rank weight x 0.5^(arrival time / half_life_s). Proposed values; confirm in Experiment Design. 24 Oct 16:50 (Ben): hold_for_report off - the agent hovers DWELL_TIME (20 s) over a call, then continues even if no report has been filed.",
@@ -68,7 +68,13 @@
     },
     "ai_only": true,
     "_ai_only_note": "Ben 18 Nov: false = route planner + LLM intent (tested 7 Nov); true = AI chooses every target (AI-only, untested). Switch here.",
-    "_was": "agent.json"
+    "_was": "agent.json",
+    "speed_modes_ms": {
+      "slow": 7.0,
+      "normal": 14.0,
+      "fast": 23.0
+    },
+    "_speed_note": "Ben 24 Nov: in AI-only mode the AI chooses slow/normal/fast for each leg (ai_prompt.py); braking still stops it at the goal."
   },
   "battery": {
     "_help": "Battery model settings (D2/D3). Values marked PROPOSED need confirmation in Experiment Design.",
@@ -82,7 +88,11 @@
       "profile_drag_coeff": 0.012,
       "tip_speed_ms": 160.0,
       "rotor_solidity": 0.055,
-      "flat_plate_area_m2": 0.1
+      "flat_plate_area_m2": 0.1,
+      "gust_coeff": 0.25,
+      "gust_ref_ms": 10.0,
+      "hold_ms": 2.0,
+      "_wind_note": "Ben 24 Nov: wind (set per call set in the scenario editor) - into the wind costs more, with the wind less (airspeed = ground velocity - wind); holding in wind costs more than a calm hover: no translational-lift saving below hold_ms plus gust_coeff x hover power x (wind/gust_ref_ms)^2 (0.25 -> +25 % at 10 m/s). drain_scale 1.0 = model rate."
     },
     "battery": {
       "usable_energy_wh": 76.2,
@@ -90,8 +100,8 @@
       "nominal_voltage_v": 22.2,
       "_voltage_note": "Assumed 6S x 3.7 V. With voltage_model 'constant' it only affects the logged current, not the %.",
       "voltage_model": "constant",
-      "drain_scale": 0.75,
-      "_drain_note": "Ben 18 Nov: drain-rate multiplier. 1.0 = model rate (full drain ~10.5 min hovering); 0.75 = 25 % slower (~14 min hovering). Lower = longer flights."
+      "drain_scale": 1.0,
+      "_drain_note": "Ben 18 Nov: drain-rate multiplier. 1.0 = model rate (full drain ~10.5 min hovering); 0.75 = 25 % slower (~14 min hovering). Lower = longer flights. Ben 24 Nov: back to 1.0 (realistic)."
     },
     "gate": {
       "warn_pct": 15.0,
@@ -135,15 +145,28 @@
       0.58
     ],
     "spot_soft": 0.55,
-    "_was": "camera.json"
+    "_was": "camera.json",
+    "spot_switch_scales": [
+      0.0,
+      1.0,
+      1.6
+    ],
+    "zoom_levels": [
+      1.0,
+      1.5,
+      2.0,
+      3.0,
+      4.0
+    ],
+    "_n14": "Ben 24 Nov: switch F spotlight beam scale per position (0 = off, 1 = normal, 1.6 = wide); wheel zoom levels. Darkness, spotlight on/off and rain now come from each call set's weather (scenario editor) when set."
   },
   "controls": {
     "_was": "constants in controller_input.py",
     "_help": "Gamepad feel. stick_frame: body (relative to the nose, like commercial drones) or map (stick up = north).",
-    "max_speed_ms": 14.0,
+    "max_speed_ms": 23.0,
     "expo": 0.75,
-    "accel_xy": 3.5,
-    "brake_xy": 4.5,
+    "accel_xy": 5.0,
+    "brake_xy": 6.0,
     "accel_z": 6.0,
     "alt_rate_ms": 3.0,
     "max_yaw_rate_dps": 45.0,
@@ -152,7 +175,7 @@
     "deadzone": 0.18,
     "cross_ratio": 0.35,
     "stick_frame": "body",
-    "profile": "auto",
+    "profile": "interlink",
     "_profile_note": "Ben 23 Nov: auto = InterLink DX profile when the device name contains \"interlink\", else Xbox. xbox / interlink force one. xbox_legacy = the unchanged pre-23-Nov controller code (controller_input_xbox.py).",
     "back_stop": false,
     "_back_stop_note": "Ben 23 Nov: Back/Select held 2 s no longer stops the session (study manager does).",
@@ -180,15 +203,45 @@
       "throttle_center": 0.0,
       "throttle_neutral_band": 0.15,
       "throttle_move": 0.05,
-      "throttle_expo": 0.3
-    }
+      "throttle_expo": 0.3,
+      "speed_switch_buttons": [
+        1,
+        2
+      ],
+      "speed_modes_ms": [
+        7.0,
+        14.0,
+        23.0
+      ],
+      "tilt_switch_buttons": [
+        3,
+        4
+      ],
+      "camera_tilt_presets_deg": [
+        0.0,
+        45.0,
+        90.0
+      ],
+      "height_switch_buttons": [
+        5,
+        6
+      ],
+      "height_presets_m": [
+        10.0,
+        20.0,
+        30.0
+      ],
+      "focus_button": 12,
+      "_n14": "Ben 24 Nov (N14): B speed slow/normal/fast, C camera tilt ahead/45/down, D height 10/20/30 m, F spotlight off/normal/wide (camera_view), wheel = camera zoom (camera_view), trims = camera nudges, I = mouse to the participant portal. Rear sliders unused."
+    },
+    "_speed_note": "Ben 24 Nov: max 23 m/s (M30T top speed; PX4 MPC_XY_VEL_MAX 23), accel 5 / brake 6 m/s^2 for better braking (overshoot acceptable). Was 14 / 3.5 / 4.5 (18 Nov)."
   },
   "tasks": {
     "_was": "constants in tools/make_tasks.py",
     "_help": "Secondary tasks: first request start_s after START, then every spacing_s; each expires after expire_s. Re-run tools/make_tasks.py after changing.",
-    "start_s": 90,
+    "start_s": 30,
     "spacing_s": 30,
-    "expire_s": 60
+    "expire_s": 120
   },
   "spawns": {
     "_was": "tools/make_spawns.py",
@@ -201,6 +254,42 @@
     "received_before_s": [
       120,
       600
+    ]
+  },
+  "scoring": {
+    "_help": "Ben 25 Nov: block score out of 100 = P1/P2 calls 50 + P3/P4 calls 15 + secondary tasks 20 + condition 15. Call score = fields correct / fields scored x report-time factor; report time = first submission minus CALL START (the call's received time, not sim start): 1.0 up to 5 min, 0.9 after 5 min, 0.8 after 10 min, 0.5 after 15 min (time_steps). Group weight shared equally by that group's calls; unreported = 0. Tasks = mean credit over tasks shown (close answers partial). Condition = final % x 15; destroyed = 0. Used by tools/grade_reports.py; never shown to the participant.",
+    "_was_24nov": {
+      "priority_weights": {
+        "P1": 4,
+        "P2": 3,
+        "P3": 2,
+        "P4": 1
+      },
+      "task_points": 0.5,
+      "missed_p1": 4,
+      "missed_p2": 2,
+      "damage_per_point": 0.1,
+      "crash_penalty": 10
+    },
+    "weights": {
+      "p1_p2": 50,
+      "p3_p4": 15,
+      "tasks": 20,
+      "condition": 15
+    },
+    "time_steps": [
+      [
+        300,
+        0.9
+      ],
+      [
+        600,
+        0.8
+      ],
+      [
+        900,
+        0.5
+      ]
     ]
   }
 }
