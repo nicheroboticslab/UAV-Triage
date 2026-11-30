@@ -5,6 +5,8 @@ Set up session.json for one participant block (H4).
     python3 tools/session_setup.py P07 3        # participant P07, block 3
     python3 tools/session_setup.py P07          # show P07's six blocks
     python3 tools/session_setup.py --test SET [TAU|control]   # dev/test run, no participant
+    python3 tools/session_setup.py --test-as P07 3   # P07's block 3 (set, tau, condition), logged as TEST
+    python3 tools/session_setup.py P08 0             # training block (BASELINE set, outside the design)
 
 Looks the participant up in calls/sequences.json (Graeco-Latin square and
 participant assignment from Experiment Design) and writes session.json:
@@ -60,6 +62,11 @@ def main():
         write({"participant": None, "sequence": None, "block": None, "condition": "test",
                "call_set": a[1], "tau_s": tau})
         return
+    test_as = a[0] == "--test-as"
+    if test_as:
+        a = a[1:]
+        if len(a) < 2:
+            sys.exit("usage: session_setup.py --test-as PID BLOCK")
     d = json.load(open(SEQ))
     pid = a[0].upper()
     if pid not in d["participant_assignment"]:
@@ -72,11 +79,13 @@ def main():
     b = int(a[1])
     r = next((r for r in rows if r["block"] == b), None)
     if r is None:
-        sys.exit(f"Block {b} not in sequence {seq} (1-{len(rows)})")
+        sys.exit(f"Block {b} not in sequence {seq} (0 = training, 1-{sum(1 for r in rows if r['block'] > 0)})")
     blk = {"participant": pid, "sequence": seq, "block": b, "condition": r["condition"],
            "call_set": r["call_set"], "tau_s": r["tau_s"]}
+    if test_as:                        # same block, but no participant: logged and archived as TEST
+        blk.update({"participant": None, "block": None, "test": True, "test_of": f"{pid} block {b}"})
     ba = d.get("baseline_agent") or {}
-    if r["condition"] == "baseline" and ba.get("enabled"):     # N8: agent in baseline after grace_s
+    if r["condition"] in ("baseline", "training") and ba.get("enabled"):   # N8: agent in training after grace_s
         blk["tau_s"], blk["grace_s"] = ba["tau_s"], ba["grace_s"]
     write(blk)
     show(pid, seq, [r])

@@ -24,7 +24,31 @@ def show(n, conn, model, x, y, w, h, secs):
     big = pygame.font.SysFont("dejavusans", h // 2, bold=True)
     small = pygame.font.SysFont("dejavusans", max(18, h // 20))
     end = time.time() + secs
+    placed = []
+
+    def place():
+        # Ben 24 Nov: GNOME ignored the requested position for some windows (1 and 3 both
+        # appeared on monitor 3), so move each window explicitly and keep it on top.
+        title = f"Display {n}"
+        for cmd in (["wmctrl", "-r", title, "-e", f"0,{x},{y},{w},{h}"], ["wmctrl", "-r", title, "-b", "add,above"]):
+            try:
+                subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+            except Exception:
+                pass
+        try:
+            ids = subprocess.run(["xdotool", "search", "--name", f"^{title}$"], capture_output=True, text=True,
+                                 timeout=3).stdout.split()
+            for wid in ids:
+                subprocess.run(["xdotool", "windowmove", wid, str(x), str(y)], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=3)
+        except Exception:
+            pass
+    t0 = time.time()
     while time.time() < end:
+        for k, at in enumerate((0.3, 1.0, 2.0)):
+            if k not in placed and time.time() - t0 >= at:
+                placed.append(k)
+                place()
         for ev in pygame.event.get():
             if ev.type in (pygame.QUIT, pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN):
                 end = 0
