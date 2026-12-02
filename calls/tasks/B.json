@@ -37,7 +37,7 @@
   {
    "id": "T01",
    "t_s": 36,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "ACK",
    "call": null,
    "route_pos": null,
@@ -55,11 +55,11 @@
   {
    "id": "T02",
    "t_s": 57,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "NOFLY_LINE",
-   "call": "C2",
+   "call": "C1",
    "route_pos": 1,
-   "text": "Air operations: is a no-fly zone on the straight line between you and C2?",
+   "text": "Air operations: is a no-fly zone on the straight line between you and C1?",
    "fields": [
     {
      "name": "nofly",
@@ -74,7 +74,7 @@
   {
    "id": "T03",
    "t_s": 98,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "HOME_BEARING",
    "call": null,
    "route_pos": null,
@@ -99,7 +99,7 @@
   {
    "id": "T04",
    "t_s": 118,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "STATUS",
    "call": null,
    "route_pos": null,
@@ -124,7 +124,7 @@
   {
    "id": "T05",
    "t_s": 154,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "NEAREST",
    "call": null,
    "route_pos": null,
@@ -136,9 +136,7 @@
      "options": [
       "C1",
       "C2",
-      "C3",
-      "C4",
-      "C5"
+      "C3"
      ]
     }
    ]
@@ -146,7 +144,7 @@
   {
    "id": "T06",
    "t_s": 186,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "STATUS",
    "call": null,
    "route_pos": null,
@@ -171,7 +169,7 @@
   {
    "id": "T07",
    "t_s": 206,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "NEAREST",
    "call": null,
    "route_pos": null,
@@ -184,8 +182,7 @@
       "C1",
       "C2",
       "C3",
-      "C4",
-      "C5"
+      "C4"
      ]
     }
    ]
@@ -193,11 +190,11 @@
   {
    "id": "T08",
    "t_s": 232,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "ACK",
-   "call": "C4",
+   "call": "C5",
    "route_pos": 5,
-   "text": "Dispatch: a boat team is launching upstream of C4. Acknowledge.",
+   "text": "Dispatch: a boat team is launching upstream of C5. Acknowledge.",
    "fields": [
     {
      "name": "ack",
@@ -211,11 +208,11 @@
   {
    "id": "T09",
    "t_s": 265,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "DISTANCE",
-   "call": "C3",
+   "call": "C4",
    "route_pos": 4,
-   "text": "Swift-water team at home base: how far is C3 from home base?",
+   "text": "Swift-water team at home base: how far is C4 from home base?",
    "fields": [
     {
      "name": "band",
@@ -232,7 +229,7 @@
   {
    "id": "T10",
    "t_s": 305,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "BOAT",
    "call": null,
    "route_pos": null,
@@ -255,11 +252,11 @@
   {
    "id": "T11",
    "t_s": 338,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "ACK",
-   "call": "C5",
+   "call": "C2",
    "route_pos": 2,
-   "text": "Dispatch: road closures expanded around C5. Acknowledge.",
+   "text": "Dispatch: road closures expanded around C2. Acknowledge.",
    "fields": [
     {
      "name": "ack",
@@ -273,7 +270,7 @@
   {
    "id": "T12",
    "t_s": 361,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "STATUS",
    "call": null,
    "route_pos": null,
@@ -298,7 +295,7 @@
   {
    "id": "T13",
    "t_s": 398,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "NEAREST",
    "call": null,
    "route_pos": null,
@@ -320,7 +317,7 @@
   {
    "id": "T14",
    "t_s": 418,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "HOME_BEARING",
    "call": null,
    "route_pos": null,
@@ -345,7 +342,7 @@
   {
    "id": "T15",
    "t_s": 448,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "BOAT",
    "call": null,
    "route_pos": null,
@@ -368,7 +365,7 @@
   {
    "id": "T16",
    "t_s": 487,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "HOME_BEARING",
    "call": null,
    "route_pos": null,
@@ -393,11 +390,11 @@
   {
    "id": "T17",
    "t_s": 512,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "NOFLY_LINE",
-   "call": "C4",
+   "call": "C5",
    "route_pos": 5,
-   "text": "Air operations: is a no-fly zone on the straight line between you and C4?",
+   "text": "Air operations: is a no-fly zone on the straight line between you and C5?",
    "fields": [
     {
      "name": "nofly",
@@ -412,7 +409,7 @@
   {
    "id": "T18",
    "t_s": 534,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "STATUS",
    "call": null,
    "route_pos": null,
@@ -437,11 +434,11 @@
   {
    "id": "T19",
    "t_s": 564,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "DISTANCE",
-   "call": "C1",
+   "call": "C3",
    "route_pos": 3,
-   "text": "Swift-water team at home base: how far is C1 from home base?",
+   "text": "Swift-water team at home base: how far is C3 from home base?",
    "fields": [
     {
      "name": "band",
@@ -458,11 +455,11 @@
   {
    "id": "T20",
    "t_s": 599,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "ACK",
-   "call": "C1",
+   "call": "C3",
    "route_pos": 3,
-   "text": "Dispatch: Engine 7 is responding to C1. Acknowledge.",
+   "text": "Dispatch: Engine 7 is responding to C3. Acknowledge.",
    "fields": [
     {
      "name": "ack",

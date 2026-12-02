@@ -300,6 +300,56 @@
       "lon": -83.232357,
       "alt_m": 10,
       "source": "user"
+    },
+    {
+      "id": "L31",
+      "landmark": "CASL Annex",
+      "label": "CASL Annex",
+      "call_type": null,
+      "lat": 42.3160188,
+      "lon": -83.2325679,
+      "alt_m": 10,
+      "source": "scenario_editor"
+    },
+    {
+      "id": "L32",
+      "landmark": "University Center",
+      "label": "University Center",
+      "call_type": null,
+      "lat": 42.3173837,
+      "lon": -83.2306921,
+      "alt_m": 10,
+      "source": "scenario_editor"
+    },
+    {
+      "id": "L33",
+      "landmark": "Chancellor's Pond",
+      "label": "Chancellor's Pond",
+      "call_type": null,
+      "lat": 42.3193749,
+      "lon": -83.2348551,
+      "alt_m": 10,
+      "source": "scenario_editor"
+    },
+    {
+      "id": "L34",
+      "landmark": "Union Parking Lot",
+      "label": "Union Parking Lot",
+      "call_type": null,
+      "lat": 42.3157808,
+      "lon": -83.2267366,
+      "alt_m": 10,
+      "source": "scenario_editor"
+    },
+    {
+      "id": "L35",
+      "landmark": "Construction Site SSB",
+      "label": "Construction Site SSB",
+      "call_type": null,
+      "lat": 42.3191766,
+      "lon": -83.2358716,
+      "alt_m": 10,
+      "source": "scenario_editor"
     }
   ]
 }

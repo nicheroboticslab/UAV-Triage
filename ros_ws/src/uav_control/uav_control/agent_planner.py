@@ -53,8 +53,12 @@ DEFAULTS = {
 def load_config(path=None):
     cfg = json.loads(json.dumps(DEFAULTS))
     try:
-        cfg.update({k: v for k, v in json.load(open(path or os.path.join(REPO, "agent.json"))).items()
-                    if not k.startswith("_")})
+        if path:
+            src = json.load(open(path))
+        else:
+            import study_config                     # Ben 18 Nov: central study.json, section "agent"
+            src = study_config.section("agent", legacy="agent.json")
+        cfg.update({k: v for k, v in src.items() if not k.startswith("_")})
     except FileNotFoundError:
         pass
     return cfg
@@ -67,14 +71,15 @@ class Energy:
     def __init__(self, batt_cfg, cruise_ms):
         from battery_model import PowerModel
         pm = PowerModel(batt_cfg["vehicle"])
-        e = batt_cfg["battery"]["usable_energy_wh"]
+        from battery_model import drain_scale
+        e = batt_cfg["battery"]["usable_energy_wh"] / drain_scale(batt_cfg)   # same scale as the vehicle
         self.pct_per_m = pm.level(cruise_ms) / cruise_ms / 3600.0 / e * 100.0
         self.pct_per_s_hover = pm.level(0.0) / 3600.0 / e * 100.0
         g = batt_cfg["gate"]
         self.reserve = float(g.get("reserve_pct") or 0.0)
         self.e_wh = e
         self.mass = batt_cfg["vehicle"]["mass_kg"]
-        self.per100 = float(g.get("reserve_pct_per_100m", 1.0))
+        self.per100 = float(g.get("reserve_pct_per_100m", 1.0)) * drain_scale(batt_cfg)
 
     def after_flight(self, pct, metres):
         above = max(0.0, pct - self.reserve)

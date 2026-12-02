@@ -17,7 +17,9 @@
     "_energy_note": "Ben 23 Oct: sized so the optimal agent mission on a ~4 km set (14 m/s + 45 s hover per call; 64.8 Wh) ends with ~15 % left. Full drain ~10.5 min hovering. Supersedes the 128.3 Wh proposal.",
     "nominal_voltage_v": 22.2,
     "_voltage_note": "Assumed 6S x 3.7 V. With voltage_model 'constant' it only affects the logged current, not the %.",
-    "voltage_model": "constant"
+    "voltage_model": "constant",
+    "drain_scale": 0.75,
+    "_drain_note": "Ben 18 Nov: drain-rate multiplier. 1.0 = model rate (full drain ~10.5 min hovering); 0.75 = 25 % slower (~14 min hovering). Lower = longer flights."
   },
   "gate": {
     "warn_pct": 15.0,

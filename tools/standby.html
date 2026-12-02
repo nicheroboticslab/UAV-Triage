@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EGLe Projector Standby</title>
+<style>
+html,body{margin:0;height:100%;background:#05070a;color:#8b96a3;font:20px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.c{height:100%;display:flex;align-items:center;justify-content:center;text-align:center}
+h1{font-size:64px;letter-spacing:.25em;color:#c9d2da;margin:0 0 10px;font-weight:600}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;background:#e5645a;margin-right:14px;vertical-align:middle}
+</style>
+</head>
+<body>
+<div class="c"><div><h1><span class="dot" id="dot"></span><span id="h">OFFLINE</span></h1><div id="p">Camera feed starts when the session begins.</div></div></div>
+<script>
+// Projector standby (Ben 24 Nov). The live camera window opens on top of this page during a run.
+async function poll(){try{const s=await (await fetch('/api/standby',{cache:'no-store'})).json();
+  const on=s.active;document.getElementById('h').textContent=on?'STARTING':'OFFLINE';
+  document.getElementById('dot').style.background=on?'#e6b14c':'#e5645a';
+  document.getElementById('p').textContent=on?'Camera feed is starting…':'Camera feed starts when the session begins.';}catch(e){}}
+poll();setInterval(poll,2000);
+</script>
+</body>
+</html>

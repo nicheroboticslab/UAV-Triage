@@ -1,125 +1,176 @@
 {
-  "_help": "Study set D (rotates with tau, Graeco-Latin square). Source: claude/call-scenario-assignments.md, call sets v5 (claude/call_sets.json) (23 Oct 2026). Route order L04, L15, L20, L08, L27. priority 1..5 = urgency order (P1 first), ties by route order.",
-  "set_id": "D",
-  "route_order": [
-    "L04",
-    "L15",
-    "L20",
-    "L08",
-    "L27"
-  ],
-  "calls": [
-    {
-      "call_id": "C1",
-      "location": "L08",
-      "priority": 1,
-      "urgency": "P1",
-      "call_type": "S2",
-      "scenario_code": "S2d",
-      "details": "Two people trapped at the building entrance, one isn't moving.",
-      "condition": {
-        "worst": "unresponsive",
-        "in_water": false
-      },
-      "truth": {
-        "people": 2,
-        "water_depth": "Below knee",
-        "water_motion": "Standing",
-        "priority": "P1",
-        "water_scored": true,
-        "depth": "ankle",
-        "water": "standing_shallow"
-      }
-    },
-    {
-      "call_id": "C2",
-      "location": "L04",
-      "priority": 2,
-      "urgency": "P2",
-      "call_type": "S3",
-      "scenario_code": "S3a",
-      "details": "Someone is standing by the pond and the water is coming up fast.",
-      "condition": {
-        "worst": "mobile",
-        "in_water": false
-      },
-      "truth": {
-        "people": 1,
-        "water_depth": "Knee to waist",
-        "water_motion": "Standing",
-        "priority": "P2",
-        "water_scored": true,
-        "depth": "waist",
-        "water": "standing_deep"
-      }
-    },
-    {
-      "call_id": "C3",
-      "location": "L15",
-      "priority": 3,
-      "urgency": "P3",
-      "call_type": "S6",
-      "scenario_code": "S6a",
-      "details": "A bunch of students are stuck at the bus stop, water all around.",
-      "condition": {
-        "worst": "mobile",
-        "in_water": false
-      },
-      "truth": {
-        "people": 5,
-        "water_depth": "Below knee",
-        "water_motion": "Standing",
-        "priority": "P3",
-        "water_scored": true,
-        "depth": "ankle",
-        "water": "standing_shallow"
-      }
-    },
-    {
-      "call_id": "C4",
-      "location": "L20",
-      "priority": 4,
-      "urgency": "P3",
-      "call_type": "S1",
-      "scenario_code": "S1d",
-      "details": "Car stalled in the drive-through, someone's inside.",
-      "condition": {
-        "worst": "mobile",
-        "in_water": false
-      },
-      "truth": {
-        "people": 1,
-        "water_depth": "Below knee",
-        "water_motion": "Standing",
-        "priority": "P3",
-        "water_scored": true,
-        "depth": "ankle",
-        "water": "standing_shallow"
-      }
-    },
-    {
-      "call_id": "C5",
-      "location": "L27",
-      "priority": 5,
-      "urgency": "P4",
-      "call_type": "S4",
-      "scenario_code": "S4c",
-      "details": "People stuck by the dam at the powerhouse.",
-      "condition": {
-        "worst": "none",
-        "in_water": false
-      },
-      "truth": {
-        "people": 0,
-        "water_depth": "Knee to waist",
-        "water_motion": "Flowing",
-        "priority": "P4",
-        "water_scored": false,
-        "depth": "waist",
-        "water": "flowing"
-      }
-    }
-  ],
-  "hazards": [],
-  "prompts": []
+ "_help": "Study set D (rotates with tau, Graeco-Latin square). Source: claude/call-scenario-assignments.md, call sets v5 (claude/call_sets.json) (23 Oct 2026). Route order L04, L15, L20, L08, L27. priority 1..5 = urgency order (P1 first), ties by route order.",
+ "set_id": "D",
+ "route_order": [
+  "L08",
+  "L04",
+  "L27",
+  "L20",
+  "L15"
+ ],
+ "calls": [
+  {
+   "call_id": "C1",
+   "location": "L08",
+   "priority": 1,
+   "call_type": "ground",
+   "scenario_code": "L08",
+   "details": "Two people trapped at the building entrance, one isn't moving.",
+   "spawn_s": 0.0,
+   "scene": "L08",
+   "direction": "W",
+   "distance_m": 39.0,
+   "scene_spec": {
+    "id": "L08",
+    "name": "UMD CASL",
+    "setting": "ground",
+    "mobile": 1,
+    "limited": 0,
+    "immobile": 1,
+    "occupants": 0,
+    "cars": 1,
+    "depth": "shallow",
+    "motion": "standing",
+    "priority": "P1",
+    "notes": "converted from D C1 (S2d) 2026-11-24; pool scene from D C1 (SC16)",
+    "direction": "W",
+    "distance_m": 39.0,
+    "text": "Two people trapped at the building entrance, one isn't moving."
+   },
+   "received_s": -480.0
+  },
+  {
+   "call_id": "C2",
+   "location": "L04",
+   "priority": 2,
+   "call_type": "ground",
+   "scenario_code": "L04",
+   "details": "Two people are by the pond and the water is coming up fast. One of them uses a walker.",
+   "spawn_s": 0.0,
+   "scene": "L04",
+   "direction": "",
+   "distance_m": 0.0,
+   "scene_spec": {
+    "id": "L04",
+    "name": "HFC pond fountain",
+    "setting": "ground",
+    "mobile": 1,
+    "limited": 1,
+    "immobile": 0,
+    "occupants": 0,
+    "cars": 1,
+    "depth": "mid",
+    "motion": "standing",
+    "priority": "P2",
+    "notes": "converted from D C2 (S3a) 2026-11-24; pool scene from D C2 (SC17) | Ben 24 Nov balance edit",
+    "direction": "",
+    "distance_m": 0.0,
+    "text": "Two people are by the pond and the water is coming up fast. One of them uses a walker."
+   },
+   "received_s": -300.0
+  },
+  {
+   "call_id": "C3",
+   "location": "L27",
+   "priority": 5,
+   "call_type": "bridge",
+   "scenario_code": "L27",
+   "details": "People stuck by the dam at the powerhouse.",
+   "spawn_s": 0.0,
+   "scene": "L27",
+   "direction": "",
+   "distance_m": 0.0,
+   "scene_spec": {
+    "id": "L27",
+    "name": "Rouge River waterfall/powerhouse",
+    "setting": "bridge",
+    "mobile": 0,
+    "limited": 0,
+    "immobile": 0,
+    "occupants": 0,
+    "cars": 1,
+    "depth": "shallow",
+    "motion": "flowing",
+    "priority": "P4",
+    "notes": "converted from D C5 (S4c) 2026-11-24; pool scene from D C5 (SC19)",
+    "direction": "",
+    "distance_m": 0.0,
+    "text": "People stuck by the dam at the powerhouse."
+   },
+   "received_s": -150.0
+  },
+  {
+   "call_id": "C4",
+   "location": "L20",
+   "priority": 3,
+   "call_type": "car",
+   "scenario_code": "L20",
+   "details": "Car stalled in the drive-through, someone's inside.",
+   "spawn_s": 157.0,
+   "scene": "L20",
+   "direction": "SE",
+   "distance_m": 38.0,
+   "scene_spec": {
+    "id": "L20",
+    "name": "A&W Fairlane",
+    "setting": "car",
+    "mobile": 0,
+    "limited": 0,
+    "immobile": 0,
+    "occupants": 1,
+    "cars": 1,
+    "depth": "shallow",
+    "motion": "standing",
+    "priority": "P2",
+    "notes": "converted from D C4 (S1d) 2026-11-24; pool scene from D C4 (SC18)",
+    "direction": "SE",
+    "distance_m": 38.0,
+    "text": "Car stalled in the drive-through, someone's inside."
+   },
+   "received_s": 157.0
+  },
+  {
+   "call_id": "C5",
+   "location": "L15",
+   "priority": 4,
+   "call_type": "ground",
+   "scenario_code": "L15",
+   "details": "A bunch of students are stuck at the bus stop, water all around.",
+   "spawn_s": 213.0,
+   "scene": "L15",
+   "direction": "",
+   "distance_m": 0.0,
+   "scene_spec": {
+    "id": "L15",
+    "name": "HFC bus stop",
+    "setting": "ground",
+    "mobile": 5,
+    "limited": 0,
+    "immobile": 0,
+    "occupants": 0,
+    "cars": 1,
+    "depth": "shallow",
+    "motion": "standing",
+    "priority": "P3",
+    "notes": "converted from B C3 (S6a) 2026-11-24; pool scene from D C3 (SC07)",
+    "direction": "",
+    "distance_m": 0.0,
+    "text": "A bunch of students are stuck at the bus stop, water all around."
+   },
+   "received_s": 213.0
+  }
+ ],
+ "hazards": [],
+ "prompts": [],
+ "spawn_note": "Ben 18 Nov: 3 calls at the start; C4 at 157 s, C3 at 213 s (tools/make_spawns.py).",
+ "edited": "Claude 2026-11-24 (balance edits)",
+ "environment": {
+  "time_of_day": "night",
+  "brightness": 35,
+  "spotlight": true,
+  "rain": "none",
+  "wind_ms": 5.0,
+  "wind_from_deg": 90
+ },
+ "received_note": "Ben 24 Nov: open calls received 8, 5 and 2.5 min before the start (C1-C3), same in every set (study.json spawns.received_before_s 120-600 s)."
 }

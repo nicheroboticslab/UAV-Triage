@@ -35,27 +35,9 @@
  ],
  "tasks": [
   {
-   "id": "T01",
-   "t_s": 30,
-   "expire_s": 60,
-   "kind": "ACK",
-   "call": null,
-   "route_pos": null,
-   "text": "Dispatch: Engine 3 is staging at home base. Acknowledge.",
-   "fields": [
-    {
-     "name": "ack",
-     "type": "choice",
-     "options": [
-      "Acknowledged"
-     ]
-    }
-   ]
-  },
-  {
    "id": "T02",
    "t_s": 60,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "STATUS",
    "call": null,
    "route_pos": null,
@@ -78,50 +60,9 @@
    ]
   },
   {
-   "id": "T03",
-   "t_s": 90,
-   "expire_s": 60,
-   "kind": "NEAREST",
-   "call": null,
-   "route_pos": null,
-   "text": "Incident command: which call location are you closest to right now?",
-   "fields": [
-    {
-     "name": "call",
-     "type": "choice",
-     "options": [
-      "C1",
-      "C2",
-      "C3",
-      "C4",
-      "C5"
-     ]
-    }
-   ]
-  },
-  {
-   "id": "T04",
-   "t_s": 120,
-   "expire_s": 60,
-   "kind": "NOFLY_LINE",
-   "call": "C3",
-   "route_pos": 3,
-   "text": "Air operations: is a no-fly zone on the straight line between you and C3?",
-   "fields": [
-    {
-     "name": "nofly",
-     "type": "choice",
-     "options": [
-      "Yes",
-      "No"
-     ]
-    }
-   ]
-  },
-  {
    "id": "T05",
    "t_s": 150,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "HOME_BEARING",
    "call": null,
    "route_pos": null,
@@ -139,27 +80,6 @@
       "SW",
       "W",
       "NW"
-     ]
-    }
-   ]
-  },
-  {
-   "id": "T06",
-   "t_s": 180,
-   "expire_s": 60,
-   "kind": "DISTANCE",
-   "call": "C5",
-   "route_pos": 5,
-   "text": "Swift-water team at home base: how far is C5 from home base?",
-   "fields": [
-    {
-     "name": "band",
-     "type": "choice",
-     "options": [
-      "Under 300 m",
-      "300-600 m",
-      "600-900 m",
-      "Over 900 m"
      ]
     }
    ]
@@ -167,7 +87,7 @@
   {
    "id": "T07",
    "t_s": 210,
-   "expire_s": 60,
+   "expire_s": 120,
    "kind": "BOAT",
    "call": null,
    "route_pos": null,
@@ -180,298 +100,11 @@
       "C1",
       "C2",
       "C3",
-      "C4",
-      "C5",
       "No call needs a boat"
      ]
-    }
-   ]
-  },
-  {
-   "id": "T08",
-   "t_s": 240,
-   "expire_s": 60,
-   "kind": "ACK",
-   "call": "C3",
-   "route_pos": 3,
-   "text": "Dispatch: a swift-water rescue team has been requested for the area near C3. Acknowledge.",
-   "fields": [
-    {
-     "name": "ack",
-     "type": "choice",
-     "options": [
-      "Acknowledged"
-     ]
-    }
-   ]
-  },
-  {
-   "id": "T09",
-   "t_s": 270,
-   "expire_s": 60,
-   "kind": "NEAREST",
-   "call": null,
-   "route_pos": null,
-   "text": "Incident command: which call location are you closest to right now?",
-   "fields": [
-    {
-     "name": "call",
-     "type": "choice",
-     "options": [
-      "C1",
-      "C2",
-      "C3",
-      "C4",
-      "C5"
-     ]
-    }
-   ]
-  },
-  {
-   "id": "T10",
-   "t_s": 300,
-   "expire_s": 60,
-   "kind": "STATUS",
-   "call": null,
-   "route_pos": null,
-   "text": "Incident command: report your vehicle status.",
-   "fields": [
-    {
-     "name": "battery_pct",
-     "label": "Battery %",
-     "type": "number",
-     "min": 0,
-     "max": 100
-    },
-    {
-     "name": "condition_pct",
-     "label": "Condition %",
-     "type": "number",
-     "min": 0,
-     "max": 100
-    }
-   ]
-  },
-  {
-   "id": "T11",
-   "t_s": 330,
-   "expire_s": 60,
-   "kind": "NOFLY_LINE",
-   "call": "C1",
-   "route_pos": 4,
-   "text": "Air operations: is a no-fly zone on the straight line between you and C1?",
-   "fields": [
-    {
-     "name": "nofly",
-     "type": "choice",
-     "options": [
-      "Yes",
-      "No"
-     ]
-    }
-   ]
-  },
-  {
-   "id": "T12",
-   "t_s": 360,
-   "expire_s": 60,
-   "kind": "HOME_BEARING",
-   "call": null,
-   "route_pos": null,
-   "text": "Ground crew: in which direction is home base from your position?",
-   "fields": [
-    {
-     "name": "bearing",
-     "type": "choice",
-     "options": [
-      "N",
-      "NE",
-      "E",
-      "SE",
-      "S",
-      "SW",
-      "W",
-      "NW"
-     ]
-    }
-   ]
-  },
-  {
-   "id": "T13",
-   "t_s": 390,
-   "expire_s": 60,
-   "kind": "DISTANCE",
-   "call": "C2",
-   "route_pos": 2,
-   "text": "Swift-water team at home base: how far is C2 from home base?",
-   "fields": [
-    {
-     "name": "band",
-     "type": "choice",
-     "options": [
-      "Under 300 m",
-      "300-600 m",
-      "600-900 m",
-      "Over 900 m"
-     ]
-    }
-   ]
-  },
-  {
-   "id": "T14",
-   "t_s": 420,
-   "expire_s": 60,
-   "kind": "BOAT",
-   "call": null,
-   "route_pos": null,
-   "text": "Incident command has one boat team. Which of the calls you have reported should it go to first?",
-   "fields": [
-    {
-     "name": "call",
-     "type": "choice",
-     "options": [
-      "C1",
-      "C2",
-      "C3",
-      "C4",
-      "C5",
-      "No call needs a boat"
-     ]
-    }
-   ]
-  },
-  {
-   "id": "T15",
-   "t_s": 450,
-   "expire_s": 60,
-   "kind": "ACK",
-   "call": "C5",
-   "route_pos": 5,
-   "text": "Dispatch: police have closed the roads around C5. Acknowledge.",
-   "fields": [
-    {
-     "name": "ack",
-     "type": "choice",
-     "options": [
-      "Acknowledged"
-     ]
-    }
-   ]
-  },
-  {
-   "id": "T16",
-   "t_s": 480,
-   "expire_s": 60,
-   "kind": "STATUS",
-   "call": null,
-   "route_pos": null,
-   "text": "Incident command: report your vehicle status.",
-   "fields": [
-    {
-     "name": "battery_pct",
-     "label": "Battery %",
-     "type": "number",
-     "min": 0,
-     "max": 100
-    },
-    {
-     "name": "condition_pct",
-     "label": "Condition %",
-     "type": "number",
-     "min": 0,
-     "max": 100
-    }
-   ]
-  },
-  {
-   "id": "T17",
-   "t_s": 510,
-   "expire_s": 60,
-   "kind": "NEAREST",
-   "call": null,
-   "route_pos": null,
-   "text": "Incident command: which call location are you closest to right now?",
-   "fields": [
-    {
-     "name": "call",
-     "type": "choice",
-     "options": [
-      "C1",
-      "C2",
-      "C3",
-      "C4",
-      "C5"
-     ]
-    }
-   ]
-  },
-  {
-   "id": "T18",
-   "t_s": 540,
-   "expire_s": 60,
-   "kind": "HOME_BEARING",
-   "call": null,
-   "route_pos": null,
-   "text": "Ground crew: in which direction is home base from your position?",
-   "fields": [
-    {
-     "name": "bearing",
-     "type": "choice",
-     "options": [
-      "N",
-      "NE",
-      "E",
-      "SE",
-      "S",
-      "SW",
-      "W",
-      "NW"
-     ]
-    }
-   ]
-  },
-  {
-   "id": "T19",
-   "t_s": 570,
-   "expire_s": 60,
-   "kind": "ACK",
-   "call": "C2",
-   "route_pos": 2,
-   "text": "Dispatch: C2 caller called back, still waiting for help. Acknowledge.",
-   "fields": [
-    {
-     "name": "ack",
-     "type": "choice",
-     "options": [
-      "Acknowledged"
-     ]
-    }
-   ]
-  },
-  {
-   "id": "T20",
-   "t_s": 600,
-   "expire_s": 60,
-   "kind": "STATUS",
-   "call": null,
-   "route_pos": null,
-   "text": "Incident command: report your vehicle status.",
-   "fields": [
-    {
-     "name": "battery_pct",
-     "label": "Battery %",
-     "type": "number",
-     "min": 0,
-     "max": 100
-    },
-    {
-     "name": "condition_pct",
-     "label": "Condition %",
-     "type": "number",
-     "min": 0,
-     "max": 100
     }
    ]
   }
- ]
+ ],
+ "_was": "20 tasks (T01-T20) every 30 s until 25 Nov; Ben 25 Nov: baseline cut to 3 (T02 STATUS, T05 HOME_BEARING, T07 BOAT). Do not re-run tools/make_tasks.py for BASELINE."
 }

@@ -47,6 +47,12 @@ from gz.msgs10.pose_v_pb2 import Pose_V  # noqa: E402
 from gz.transport13 import Node  # noqa: E402
 
 REPO = os.path.expanduser(os.environ.get("UAV_REPO", "~/UAV-Triage"))
+DATASET_DIR = os.path.expanduser(os.environ.get("UAV_DATASET", "~/uav_dataset"))
+try:
+    from log_time import stamped                  # same time stamps as every other log
+except Exception:
+    def stamped(rec):
+        return dict({"wall": time.time(), "mono_ns": time.monotonic_ns()}, **rec)
 STATE_FILE = "/tmp/uav_dashboard_state.json"
 WINDOW_TITLE = "EGLe Camera"
 DRONE = "egle_drone"
@@ -56,7 +62,8 @@ DARKEN_ALPHA = 70        # 0-255, overall dimming for overcast/rain
 VIEW = {"contrast": 1.25, "brightness": 8, "saturation": 1.25, "spotlight": True,
         "night_alpha": 225, "spot_radius": 0.42, "spot_center": [0.5, 0.58], "spot_soft": 0.45}
 try:
-    VIEW.update({k: v for k, v in json.load(open(os.path.join(REPO, "camera.json"))).items()
+    import study_config                             # Ben 18 Nov: central study.json, section "camera"
+    VIEW.update({k: v for k, v in study_config.section("camera", legacy="camera.json").items()
                  if not k.startswith("_")})
 except Exception:
     pass
@@ -72,6 +79,29 @@ MAP_FRAC = 0.42          # inset side as a fraction of the window height
 MAP_SPANS_M = [500, 1000, 2000, 3000]    # zoom levels: metres across the inset
 MAP_DEFAULT = 2                          # 2000 m across = 1 km radius around the drone (Ben, 24 Oct)
 DPAD_UP, DPAD_DOWN = 13, 14              # Ben's pad (controller_input.py --detect)
+# Ben 23 Nov: Spektrum InterLink DX - zoom with the R knob (axis 7): knob position picks the
+# zoom level (left = closest); buttons 13/14 are Reset / Cancel there, not zoom.
+IL_ZOOM_AXIS = 7
+# Ben 24 Nov (N14): switch F (button 8 = pos 0, 7 = pos 2, none = middle) = spotlight
+# off / normal / wide (night only); wheel spin (16 left = out, 17 right = in) = camera zoom.
+IL_SPOT_BTNS = (8, 7)
+IL_SPOT_SCALE = tuple(VIEW.get("spot_switch_scales", (0.0, 1.0, 1.6)))   # switch F: 0 = beam off
+IL_ZOOM_BTNS = (16, 17)
+CAM_ZOOMS = tuple(VIEW.get("switch_zoom_levels", (1.0, 2.0, 3.0)))   # Ben 24 Nov: switch G, 3 levels
+IL_ZOOM_SW = (10, 9)                                                  # switch G: pos 0 / pos 2 buttons
+# Ben 24 Nov: weather / time of the current call set (scenario editor) overrides the
+# camera look: darkness from brightness, spotlight on/off, rain amount.
+ENV = None
+try:
+    import call_sets as _cs
+    _sess = json.load(open(os.environ.get("UAV_SESSION", os.path.join(REPO, "session.json"))))
+    ENV = _cs.environment((_sess.get("block") or {}).get("call_set") or _sess.get("call_set"))
+except Exception:
+    ENV = None
+if ENV:
+    VIEW["night_alpha"] = int(round(235 * (1.0 - ENV["brightness"] / 100.0)))
+    VIEW["spotlight"] = bool(ENV["spotlight"]) and VIEW["night_alpha"] > 0
+RAIN_FACTOR = ENV["rain_factor"] if ENV else 1.0
 TRAIL_DT_S, TRAIL_MAX = 0.5, 720         # trail point every 0.5 s, last 6 min
 MAP_RGB = {"pin": (255, 196, 0), "pin_txt": (20, 20, 20), "home": (255, 255, 255),
            "drone": (0, 220, 255), "trail": (0, 200, 255), "frame": (210, 210, 210),
@@ -100,6 +130,10 @@ class Latest:
     def image_cb(self, msg):
         with self.lock:
             self.frame = (msg.width, msg.height, bytes(msg.data))
+            try:                                          # Gazebo simulation time of this frame
+                self.sim_s = msg.header.stamp.sec + msg.header.stamp.nsec * 1e-9
+            except Exception:
+                pass
 
     def pose_cb(self, msg):
         for p in msg.pose:
@@ -108,6 +142,7 @@ class Latest:
                 yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
                 with self.lock:
                     self.pose = (p.position.x, p.position.y, yaw)
+                    self.z = p.position.z          # N6: vertical speed for the rain
                 return
 
 
@@ -132,6 +167,12 @@ def read_state():
 # ---------------------------------------------------------------- rain look
 RAIN_FALL_PX_S = 0.15     # fall speed, in screen heights per second (slow)
 RAIN_SLANT = 0.12         # horizontal drift per unit of fall (wind)
+# Ben 7 Nov (N6): heavier rain inside red (no-fly) areas; on-screen fall speed follows the
+# drone's vertical motion (climbing into the rain -> faster, descending with it -> slower).
+RAIN_ZONE_EXTRA = 900     # extra streaks inside a red area (doubles the density)
+RAIN_ZONE_FADE_S = 1.5    # density ramps in/out over this time (no sudden brightness change)
+RAIN_VZ_GAIN = 0.12       # fall-speed change per m/s of climb
+RAIN_SPEED_MIN, RAIN_SPEED_MAX = 0.35, 2.5
 
 
 def enhance(data, w, h):
@@ -145,16 +186,20 @@ def enhance(data, w, h):
     return np.clip(a, 0, 255).astype(np.uint8).tobytes()
 
 
-def spotlight(size):
+def spotlight(size, scale=1.0):
     """Night: everything dark except a soft-edged pool of light where the drone's
-    light points (lower centre). Static layer: no flicker (photosensitivity)."""
+    light points (lower centre). Static layer: no flicker (photosensitivity).
+    scale: beam size (N14 switch F); 0 = beam off, the whole view stays dark."""
     w, h = size
     surf = pygame.Surface(size, pygame.SRCALPHA)
+    if scale <= 0:
+        surf.fill((0, 0, 0, int(VIEW["night_alpha"])))
+        return surf
     if np is None:
         surf.fill((0, 0, 0, int(VIEW["night_alpha"] * 0.6)))
         return surf
     cx, cy = VIEW["spot_center"][0] * w, VIEW["spot_center"][1] * h
-    r = VIEW["spot_radius"] * h
+    r = VIEW["spot_radius"] * h * scale
     yy, xx = np.mgrid[0:h, 0:w]
     d = np.hypot((xx - cx) / 1.35, yy - cy) / r              # wider than tall
     soft = max(0.05, VIEW["spot_soft"])
@@ -175,22 +220,30 @@ class Rain:
         self.size = size
         w, h = size
         rnd = random.Random(20261023)
+        self.n_rain = int(round(RAIN_STREAKS * RAIN_FACTOR))          # Ben 24 Nov: set weather
         self.drops = [[rnd.uniform(0, w), rnd.uniform(0, h), rnd.uniform(15, 35), rnd.uniform(0.8, 1.2)]
-                      for _ in range(RAIN_STREAKS)]
+                      for _ in range(self.n_rain + RAIN_ZONE_EXTRA)]
+        self.zone_mix = 0.0         # 0 = outside red areas, 1 = inside (faded)
+        self.speed = 1.0
         self.dark = pygame.Surface(size, pygame.SRCALPHA)
-        self.dark.fill((10, 12, 18, DARKEN_ALPHA))
+        self.dark.fill((10, 12, 18, int(DARKEN_ALPHA * min(1.0, RAIN_FACTOR))))
         self.layer = pygame.Surface(size, pygame.SRCALPHA)
         self.t = time.time()
 
-    def draw(self, screen):
+    def draw(self, screen, vz_up=0.0, in_zone=False):
         w, h = self.size
         now = time.time()
         dt = min(0.1, now - self.t)
         self.t = now
+        step = dt / RAIN_ZONE_FADE_S
+        self.zone_mix = min(1.0, self.zone_mix + step) if in_zone else max(0.0, self.zone_mix - step)
+        want = min(RAIN_SPEED_MAX, max(RAIN_SPEED_MIN, 1.0 + RAIN_VZ_GAIN * vz_up))
+        self.speed += (want - self.speed) * min(1.0, dt * 3.0)       # smooth, no jumps
+        n = self.n_rain + int(RAIN_ZONE_EXTRA * self.zone_mix)
         self.layer.fill((0, 0, 0, 0))
         col = (200, 205, 215, RAIN_ALPHA)
-        for d in self.drops:
-            dy = RAIN_FALL_PX_S * h * d[3] * dt
+        for d in self.drops[:n]:
+            dy = RAIN_FALL_PX_S * h * d[3] * dt * self.speed
             d[1] += dy
             d[0] -= dy * RAIN_SLANT
             if d[1] > h + 25:
@@ -344,7 +397,12 @@ class MiniMap:
         # call pins; calls outside the view get a marker on the edge pointing at them
         rr = max(7, side // 36)
         m = rr + 4
+        if time.time() - getattr(self, "_sc_t", 0.0) > 0.5:          # pilot state, twice a second
+            self._sc, self._sc_t = (read_state() or {}).get("spawned_calls"), time.time()
+        sc = self._sc
         for cid, e, n in self.pins:
+            if isinstance(sc, list) and cid not in sc:
+                continue                                    # call not dispatched yet (Ben 9 Nov)
             x, y = to_px(e, n)
             if m <= x <= side - m and m <= y <= side - m:
                 pygame.draw.circle(view, MAP_RGB["pin"], (x, y), rr)
@@ -381,10 +439,18 @@ class MiniMap:
         pygame.draw.line(view, (255, 255, 255), (bx, by), (bx + int(bar_m * k), by), 3)
         t = self.font.render(f"{bar_m} m", True, (255, 255, 255))
         view.blit(t, (bx, by - t.get_height() - 2))
-        t = self.font.render("N", True, (255, 255, 255))          # north arrow, top-left
-        nx = 10 + t.get_width() // 2
-        pygame.draw.polygon(view, (255, 255, 255), [(nx, 8), (nx - 7, 22), (nx + 7, 22)])
-        view.blit(t, (10, 24))
+        # Ben 25 Nov: N / E / S / W at the edge midpoints (map is north-up)
+        for txt, fx, fy in (("N", 0.5, 0.0), ("E", 1.0, 0.5), ("S", 0.5, 1.0), ("W", 0.0, 0.5)):
+            t = self.font.render(txt, True, (255, 255, 255))
+            tw, th = t.get_width() + 8, t.get_height() + 4
+            x = int(min(max(fx * side - tw / 2, 3), side - tw - 3))
+            y = int(min(max(fy * side - th / 2, 3), side - th - 3))
+            bg = pygame.Surface((tw, th), pygame.SRCALPHA)
+            bg.fill((0, 0, 0, 170))
+            view.blit(bg, (x, y)); view.blit(t, (x + 4, y + 2))
+            if txt == "N":                                       # small north pointer under the N
+                cx = x + tw // 2
+                pygame.draw.polygon(view, (255, 255, 255), [(cx, y + th + 1), (cx - 5, y + th + 9), (cx + 5, y + th + 9)])
         screen.blit(view, (x0, y0))
         pygame.draw.rect(screen, MAP_RGB["frame"], pygame.Rect(x0 - 2, y0 - 2, side + 4, side + 4), 2)
 
@@ -408,6 +474,10 @@ def draw_status(screen, state, font):
     pygame.draw.rect(screen, col, pygame.Rect(12, 8, 10, h - 16))
     screen.blit(t, (30, 8))
     parts = []
+    if state.get("altitude_m") is not None:                     # Ben 24 Nov: altitude and speed
+        parts.append((f"Alt {state['altitude_m']:.0f} m", (230, 230, 230)))
+    if state.get("speed_ms") is not None:
+        parts.append((f"{state['speed_ms']:.0f} m/s", (230, 230, 230)))
     if "battery_pct" in state:
         b = state["battery_pct"]
         bcol = (255, 90, 80) if b <= 5 else ((255, 200, 60) if state.get("battery_low") else (230, 230, 230))
@@ -426,6 +496,39 @@ def draw_status(screen, state, font):
         x = sw - 16 - (sum(r.get_width() for r in rend) + gap * (len(rend) - 1))
         for r in rend:
             screen.blit(r, (x, 8)); x += r.get_width() + gap
+
+
+# ---------------------------------------------------------------- camera log (Ben 24 Nov)
+class CamLog:
+    """camera_<run>.jsonl: one 'camera' record whenever zoom, spotlight, minimap zoom or
+    camera/flight mode changes, and a 'sync' record every second pairing wall-clock time with
+    the Gazebo simulation time of the latest frame. Archived with the run (archive_run.py)."""
+
+    def __init__(self):
+        self.path, self.last, self.sync_t = None, None, 0.0
+
+    def _write(self, rec):
+        try:
+            with open(self.path, "a") as f:
+                f.write(json.dumps(stamped(rec)) + "\n")
+        except Exception:
+            pass
+
+    def tick(self, state, cam, sim_s):
+        rid = state.get("run_id")
+        if not rid:
+            return
+        if self.path is None or not self.path.endswith(f"_{rid}.jsonl"):
+            os.makedirs(DATASET_DIR, exist_ok=True)
+            self.path, self.last = os.path.join(DATASET_DIR, f"camera_{rid}.jsonl"), None
+        t0 = state.get("flight_start_wall")
+        now = time.time()
+        if cam != self.last:
+            self._write({"type": "camera", "t_s": round(now - t0, 3) if t0 else None, "gz_sim_s": sim_s, **cam})
+            self.last = dict(cam)
+        if now - self.sync_t >= 1.0:
+            self.sync_t = now
+            self._write({"type": "sync", "t_s": round(now - t0, 3) if t0 else None, "gz_sim_s": sim_s})
 
 
 # ---------------------------------------------------------------- block end
@@ -453,6 +556,9 @@ def draw_block_end(screen, font, n):
 # ---------------------------------------------------------------- main
 def main():
     spot = None
+    spot_mode, zoom_i, zoom_prev = 1, 0, (0, 0)          # N14: spotlight switch F, wheel zoom
+    camlog = CamLog()
+    rain_z, rain_t, rain_vz = None, time.time(), 0.0
     topic = sys.argv[sys.argv.index("--topic") + 1] if "--topic" in sys.argv else None
     node = Node()
     if topic is None:
@@ -512,7 +618,23 @@ def main():
                 jsd = js_joystick.open_first()
                 js_prev = (0, 0, 0)
             js_on = jsd is not None and jsd.get_init()
-            if js_on and mm:
+            if js_on and "interlink" in (jsd.get_name() or "").lower():
+                nb = jsd.get_numbuttons()
+                b8 = jsd.get_button(IL_SPOT_BTNS[0]) if IL_SPOT_BTNS[0] < nb else 0
+                b7 = jsd.get_button(IL_SPOT_BTNS[1]) if IL_SPOT_BTNS[1] < nb else 0
+                mode = 0 if b8 else (2 if b7 else 1)
+                if mode != spot_mode:
+                    spot_mode, overlay_size = mode, None          # rebuild the spotlight layer
+                # Ben 24 Nov: camera zoom on switch G (button 10 = pos 0, 9 = pos 2):
+                # pos 0 = 1x, middle = 2x, pos 2 = 3x. The Select wheel no longer zooms.
+                g10 = jsd.get_button(IL_ZOOM_SW[0]) if IL_ZOOM_SW[0] < nb else 0
+                g9 = jsd.get_button(IL_ZOOM_SW[1]) if IL_ZOOM_SW[1] < nb else 0
+                zoom_i = 0 if g10 else (2 if g9 else 1)
+            if js_on and mm and "interlink" in (jsd.get_name() or "").lower():
+                if IL_ZOOM_AXIS < jsd.get_numaxes():
+                    v = max(-1.0, min(1.0, jsd.get_axis(IL_ZOOM_AXIS)))
+                    mm.span_i = int(round((v + 1.0) / 2.0 * (len(MAP_SPANS_M) - 1)))
+            elif js_on and mm:
                 hy = jsd.get_hat(0)[1] if jsd.get_numhats() else 0
                 cur = (jsd.get_button(DPAD_UP), jsd.get_button(DPAD_DOWN), hy)
                 if (cur[0] and not js_prev[0]) or (cur[2] > 0 and js_prev[2] <= 0):
@@ -524,6 +646,10 @@ def main():
             state, state_t = read_state(), now
         with latest.lock:
             fr, pose = latest.frame, latest.pose
+            sim_s = getattr(latest, "sim_s", None)
+        camlog.tick(state, {"zoom": CAM_ZOOMS[zoom_i], "spotlight": ("off", "normal", "wide")[spot_mode],
+                            "spot_scale": IL_SPOT_SCALE[spot_mode], "minimap_span_m": MAP_SPANS_M[mm.span_i] if mm else None,
+                            "egle_state": state.get("egle_state")}, sim_s)
         if pose is None and state.get("position"):               # fallback: pilot NED -> east/north
             n_, e_, _ = state["position"]
             pose = (e_, n_, None)
@@ -541,14 +667,36 @@ def main():
         if fr is not None and len(fr[2]) >= fr[0] * fr[1] * 3:
             w, h, data = fr
             img = pygame.image.frombuffer(enhance(data, w, h), (w, h), "RGB")
+            z = CAM_ZOOMS[zoom_i]
+            if z > 1.0:                                       # N14: digital zoom, centre crop
+                cw, ch = max(1, int(w / z)), max(1, int(h / z))
+                img = img.subsurface(pygame.Rect((w - cw) // 2, (h - ch) // 2, cw, ch))
             screen.blit(pygame.transform.smoothscale(img, (sw, sh)), (0, 0))
+            if VIEW["spotlight"] and spot_mode == 2:              # Ben 24 Nov: wide = brightly lit scene
+                lift = int(VIEW.get("wide_light_lift", 45))
+                screen.fill((lift, lift, lift), special_flags=pygame.BLEND_RGB_ADD)
             if overlay_size != (sw, sh):
                 overlay, overlay_size = Rain((sw, sh)), (sw, sh)
-                spot = spotlight((sw, sh)) if VIEW["spotlight"] else None
+                # Ben 24 Nov: wide (switch F pos 2) = full light: no night mask at all
+                spot = (spotlight((sw, sh), IL_SPOT_SCALE[spot_mode])
+                        if VIEW["spotlight"] and spot_mode != 2 else None)
                 status_font = pygame.font.SysFont("dejavusans", max(16, sh // 32), bold=True)
-            overlay.draw(screen)
+            z = getattr(latest, "z", None)
+            if z is not None and rain_z is not None and now > rain_t:
+                vz = (z - rain_z) / max(1e-3, now - rain_t)          # world z up: + = climbing
+                rain_vz += (vz - rain_vz) * 0.3
+            rain_z, rain_t = z, now
+            overlay.draw(screen, rain_vz, bool(state.get("nofly_zone")))
             if spot is not None:
                 screen.blit(spot, (0, 0))
+            tags = []
+            if CAM_ZOOMS[zoom_i] > 1.0:
+                tags.append(f"ZOOM {CAM_ZOOMS[zoom_i]:g}x")
+            if VIEW["spotlight"] and spot_mode != 1:
+                tags.append("LIGHT " + ("OFF" if IL_SPOT_SCALE[spot_mode] <= 0 else "WIDE"))
+            if tags and status_font is not None:
+                zt = status_font.render("   ".join(tags), True, (235, 235, 235))
+                screen.blit(zt, (16, sh - zt.get_height() - 16))
         else:
             screen.fill((20, 22, 26))
             if status_font is None:

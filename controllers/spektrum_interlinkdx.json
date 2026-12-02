@@ -1,0 +1,1457 @@
+{
+  "device": "Spektrum InterLinkDX",
+  "path": "/dev/input/js0",
+  "axes": 8,
+  "buttons": 27,
+  "mapped": "2026-11-23 17:38",
+  "baseline": {
+    "axes": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      -1131,
+      -32767,
+      0
+    ],
+    "buttons_on": [
+      1,
+      3,
+      5,
+      8,
+      10
+    ]
+  },
+  "sticks": {
+    "left_vertical": {
+      "axis": 1,
+      "centre": 0,
+      "end_up": 19306,
+      "end_down": -22976,
+      "positive_is": "up"
+    },
+    "left_horizontal": {
+      "axis": 0,
+      "centre": 0,
+      "end_right": 26261,
+      "end_left": -27520,
+      "positive_is": "right"
+    },
+    "right_vertical": {
+      "axis": 4,
+      "centre": 0,
+      "end_up": 31743,
+      "end_down": -26966,
+      "positive_is": "up"
+    },
+    "right_horizontal": {
+      "axis": 3,
+      "centre": 0,
+      "end_right": 27839,
+      "end_left": -26347,
+      "positive_is": "right",
+      "cross_talk_axes": [
+        4
+      ]
+    }
+  },
+  "steps": {
+    "stick_left_up": {
+      "axes": {
+        "1": {
+          "start": 0,
+          "extreme": 19306,
+          "end": 19306,
+          "min": 0,
+          "max": 19306,
+          "baseline": 0
+        }
+      },
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "LEFT stick: push fully UP and HOLD it there"
+    },
+    "stick_left_down": {
+      "axes": {
+        "1": {
+          "start": 0,
+          "extreme": -22976,
+          "end": -22976,
+          "min": -22976,
+          "max": 0,
+          "baseline": 0
+        }
+      },
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "LEFT stick: push fully DOWN and HOLD it there"
+    },
+    "stick_left_left": {
+      "axes": {
+        "0": {
+          "start": 0,
+          "extreme": -27520,
+          "end": -27520,
+          "min": -27520,
+          "max": 0,
+          "baseline": 0
+        }
+      },
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "LEFT stick: push fully LEFT and HOLD it there"
+    },
+    "stick_left_right": {
+      "axes": {
+        "0": {
+          "start": 0,
+          "extreme": 26261,
+          "end": 26133,
+          "min": 0,
+          "max": 26261,
+          "baseline": 0
+        }
+      },
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "LEFT stick: push fully RIGHT and HOLD it there"
+    },
+    "stick_right_up": {
+      "axes": {
+        "4": {
+          "start": 0,
+          "extreme": 31743,
+          "end": 31743,
+          "min": 0,
+          "max": 31743,
+          "baseline": 0
+        }
+      },
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "RIGHT stick: push fully UP and HOLD it there"
+    },
+    "stick_right_down": {
+      "axes": {
+        "4": {
+          "start": 0,
+          "extreme": -26966,
+          "end": -26966,
+          "min": -26966,
+          "max": 0,
+          "baseline": 0
+        }
+      },
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "RIGHT stick: push fully DOWN and HOLD it there"
+    },
+    "stick_right_left": {
+      "axes": {
+        "3": {
+          "start": 0,
+          "extreme": -26347,
+          "end": -26347,
+          "min": -26347,
+          "max": 0,
+          "baseline": 0
+        },
+        "4": {
+          "start": 0,
+          "extreme": 10517,
+          "end": 0,
+          "min": 0,
+          "max": 10517,
+          "baseline": 0
+        }
+      },
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "RIGHT stick: push fully LEFT and HOLD it there"
+    },
+    "stick_right_right": {
+      "axes": {
+        "3": {
+          "start": 0,
+          "extreme": 27839,
+          "end": 27839,
+          "min": 0,
+          "max": 27839,
+          "baseline": 0
+        }
+      },
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "RIGHT stick: push fully RIGHT and HOLD it there"
+    },
+    "switch_A_pos1": {
+      "axes": {},
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        0,
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [
+        0
+      ],
+      "press_counts": {},
+      "instruction": "Switch A: move it to position 1 (fully down/towards you)"
+    },
+    "switch_A_pos0": {
+      "axes": {},
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "Switch A: move it back to position 0"
+    },
+    "switch_H_pos1": {
+      "axes": {},
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10,
+        11
+      ],
+      "changed_vs_base": [
+        11
+      ],
+      "press_counts": {},
+      "instruction": "Switch H: move it to position 1 (fully down/towards you)"
+    },
+    "switch_H_pos0": {
+      "axes": {},
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "Switch H: move it back to position 0"
+    },
+    "switch_B_pos1": {
+      "axes": {},
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [
+        1
+      ],
+      "press_counts": {},
+      "instruction": "Switch B: move it to position 1 (middle)"
+    },
+    "switch_B_pos2": {
+      "axes": {},
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        2,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [
+        1,
+        2
+      ],
+      "press_counts": {},
+      "instruction": "Switch B: move it to position 2 (fully down/towards you)"
+    },
+    "switch_B_pos0": {
+      "axes": {},
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "Switch B: move it back to position 0"
+    },
+    "switch_C_pos1": {
+      "axes": {},
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [
+        3
+      ],
+      "press_counts": {},
+      "instruction": "Switch C: move it to position 1 (middle)"
+    },
+    "switch_C_pos2": {
+      "axes": {},
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        4,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [
+        3,
+        4
+      ],
+      "press_counts": {},
+      "instruction": "Switch C: move it to position 2 (fully down/towards you)"
+    },
+    "switch_C_pos0": {
+      "axes": {},
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "Switch C: move it back to position 0"
+    },
+    "switch_D_pos1": {
+      "axes": {},
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        8,
+        10
+      ],
+      "changed_vs_base": [
+        5
+      ],
+      "press_counts": {},
+      "instruction": "Switch D: move it to position 1 (middle)"
+    },
+    "switch_D_pos2": {
+      "axes": {},
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        6,
+        8,
+        10
+      ],
+      "changed_vs_base": [
+        5,
+        6
+      ],
+      "press_counts": {},
+      "instruction": "Switch D: move it to position 2 (fully down/towards you)"
+    },
+    "switch_D_pos0": {
+      "axes": {},
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "Switch D: move it back to position 0"
+    },
+    "switch_F_pos1": {
+      "axes": {},
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        10
+      ],
+      "changed_vs_base": [
+        8
+      ],
+      "press_counts": {},
+      "instruction": "Switch F: move it to position 1 (middle)"
+    },
+    "switch_F_pos2": {
+      "axes": {},
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        7,
+        10
+      ],
+      "changed_vs_base": [
+        7,
+        8
+      ],
+      "press_counts": {},
+      "instruction": "Switch F: move it to position 2 (fully down/towards you)"
+    },
+    "switch_F_pos0": {
+      "axes": {},
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "Switch F: move it back to position 0"
+    },
+    "switch_G_pos1": {
+      "axes": {},
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8
+      ],
+      "changed_vs_base": [
+        10
+      ],
+      "press_counts": {},
+      "instruction": "Switch G: move it to position 1 (middle)"
+    },
+    "switch_G_pos2": {
+      "axes": {},
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        9
+      ],
+      "changed_vs_base": [
+        9,
+        10
+      ],
+      "press_counts": {},
+      "instruction": "Switch G: move it to position 2 (fully down/towards you)"
+    },
+    "switch_G_pos0": {
+      "axes": {},
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "Switch G: move it back to position 0"
+    },
+    "button_I": {
+      "axes": {},
+      "pressed": [
+        12
+      ],
+      "released": [
+        12
+      ],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {
+        "12": 1
+      },
+      "instruction": "I button: press it once"
+    },
+    "button_reset": {
+      "axes": {},
+      "pressed": [
+        13
+      ],
+      "released": [
+        13
+      ],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {
+        "13": 1
+      },
+      "instruction": "Reset button: press it once"
+    },
+    "button_cancel": {
+      "axes": {},
+      "pressed": [
+        14
+      ],
+      "released": [
+        14
+      ],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {
+        "14": 1
+      },
+      "instruction": "Cancel button: press it once"
+    },
+    "select_push": {
+      "axes": {},
+      "pressed": [
+        15
+      ],
+      "released": [
+        15
+      ],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {
+        "15": 1
+      },
+      "instruction": "Scroll wheel: PUSH it once (Select)"
+    },
+    "select_roll_left": {
+      "axes": {},
+      "pressed": [
+        16
+      ],
+      "released": [
+        16
+      ],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {
+        "16": 179
+      },
+      "instruction": "Scroll wheel (vertical): SPIN it to the LEFT, several clicks"
+    },
+    "select_roll_right": {
+      "axes": {},
+      "pressed": [
+        17
+      ],
+      "released": [
+        17
+      ],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10,
+        17
+      ],
+      "changed_vs_base": [
+        17
+      ],
+      "press_counts": {
+        "17": 154
+      },
+      "instruction": "Scroll wheel (vertical): SPIN it to the RIGHT, several clicks"
+    },
+    "trim_lower_left_left": {
+      "axes": {},
+      "pressed": [
+        18
+      ],
+      "released": [
+        18
+      ],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {
+        "18": 1
+      },
+      "instruction": "Trim button lower left: press LEFT once"
+    },
+    "trim_lower_left_right": {
+      "axes": {},
+      "pressed": [
+        19
+      ],
+      "released": [
+        19
+      ],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {
+        "19": 1
+      },
+      "instruction": "Trim button lower left: press RIGHT once"
+    },
+    "trim_upper_left_up": {
+      "axes": {},
+      "pressed": [
+        21
+      ],
+      "released": [
+        21
+      ],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {
+        "21": 1
+      },
+      "instruction": "Trim button upper left: press UP once"
+    },
+    "trim_upper_left_down": {
+      "axes": {},
+      "pressed": [
+        20
+      ],
+      "released": [
+        20
+      ],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {
+        "20": 1
+      },
+      "instruction": "Trim button upper left: press DOWN once"
+    },
+    "trim_upper_right_up": {
+      "axes": {},
+      "pressed": [
+        25
+      ],
+      "released": [
+        25
+      ],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {
+        "25": 1
+      },
+      "instruction": "Trim button upper right: press UP once"
+    },
+    "trim_upper_right_down": {
+      "axes": {},
+      "pressed": [
+        24
+      ],
+      "released": [
+        24
+      ],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {
+        "24": 1
+      },
+      "instruction": "Trim button upper right: press DOWN once"
+    },
+    "trim_lower_right_left": {
+      "axes": {},
+      "pressed": [
+        22
+      ],
+      "released": [
+        22
+      ],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {
+        "22": 1
+      },
+      "instruction": "Trim button lower right: press LEFT once"
+    },
+    "trim_lower_right_right": {
+      "axes": {},
+      "pressed": [
+        23
+      ],
+      "released": [
+        23
+      ],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {
+        "23": 1
+      },
+      "instruction": "Trim button lower right: press RIGHT once"
+    },
+    "r_knob_min": {
+      "axes": {
+        "7": {
+          "start": 0,
+          "extreme": -32767,
+          "end": -32767,
+          "min": -32767,
+          "max": 0,
+          "baseline": 0
+        }
+      },
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "R knob: turn/slide it fully to one end (left / down) and leave it"
+    },
+    "r_knob_max": {
+      "axes": {
+        "7": {
+          "start": -32767,
+          "extreme": 32767,
+          "end": 32767,
+          "min": -32767,
+          "max": 32767,
+          "baseline": 0
+        }
+      },
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "R knob: now fully to the OTHER end, and leave it"
+    },
+    "slider_left_min": {
+      "axes": {
+        "2": {
+          "start": 26453,
+          "extreme": 26069,
+          "end": 26133,
+          "min": 26069,
+          "max": 26453,
+          "baseline": 0
+        }
+      },
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "LEFT rear slider (under A): turn/slide it fully to one end (left / down) and leave it"
+    },
+    "slider_left_max": {
+      "axes": {
+        "2": {
+          "start": 26069,
+          "extreme": -32767,
+          "end": -32767,
+          "min": -32767,
+          "max": 26069,
+          "baseline": 0
+        }
+      },
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "LEFT rear slider (under A): now fully to the OTHER end, and leave it"
+    },
+    "slider_right_min": {
+      "axes": {
+        "5": {
+          "start": -1131,
+          "extreme": -27883,
+          "end": -27499,
+          "min": -27883,
+          "max": -1088,
+          "baseline": -1131
+        }
+      },
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "RIGHT rear slider (under H): turn/slide it fully to one end (left / down) and leave it"
+    },
+    "slider_right_max": {
+      "axes": {
+        "5": {
+          "start": -27499,
+          "extreme": 32213,
+          "end": 32213,
+          "min": -27734,
+          "max": 32213,
+          "baseline": -1131
+        }
+      },
+      "pressed": [],
+      "released": [],
+      "on_now": [
+        1,
+        3,
+        5,
+        8,
+        10
+      ],
+      "changed_vs_base": [],
+      "press_counts": {},
+      "instruction": "RIGHT rear slider (under H): now fully to the OTHER end, and leave it"
+    }
+  },
+  "switches": {
+    "A": {
+      "positions": {
+        "0": {
+          "buttons_on": [
+            1,
+            3,
+            5,
+            8,
+            10
+          ]
+        },
+        "1": {
+          "buttons_on": [
+            0,
+            1,
+            3,
+            5,
+            8,
+            10
+          ],
+          "axes": {}
+        }
+      },
+      "identifying_buttons": {
+        "0": [],
+        "1": [
+          0
+        ]
+      },
+      "buttons_involved": [
+        0,
+        1,
+        3,
+        5,
+        8,
+        10
+      ]
+    },
+    "H": {
+      "positions": {
+        "0": {
+          "buttons_on": [
+            1,
+            3,
+            5,
+            8,
+            10
+          ]
+        },
+        "1": {
+          "buttons_on": [
+            1,
+            3,
+            5,
+            8,
+            10,
+            11
+          ],
+          "axes": {}
+        }
+      },
+      "identifying_buttons": {
+        "0": [],
+        "1": [
+          11
+        ]
+      },
+      "buttons_involved": [
+        1,
+        3,
+        5,
+        8,
+        10,
+        11
+      ]
+    },
+    "B": {
+      "positions": {
+        "0": {
+          "buttons_on": [
+            1,
+            3,
+            5,
+            8,
+            10
+          ]
+        },
+        "1": {
+          "buttons_on": [
+            3,
+            5,
+            8,
+            10
+          ],
+          "axes": {}
+        },
+        "2": {
+          "buttons_on": [
+            2,
+            3,
+            5,
+            8,
+            10
+          ],
+          "axes": {}
+        }
+      },
+      "identifying_buttons": {
+        "0": [
+          1
+        ],
+        "1": [],
+        "2": [
+          2
+        ]
+      },
+      "buttons_involved": [
+        1,
+        2,
+        3,
+        5,
+        8,
+        10
+      ]
+    },
+    "C": {
+      "positions": {
+        "0": {
+          "buttons_on": [
+            1,
+            3,
+            5,
+            8,
+            10
+          ]
+        },
+        "1": {
+          "buttons_on": [
+            1,
+            5,
+            8,
+            10
+          ],
+          "axes": {}
+        },
+        "2": {
+          "buttons_on": [
+            1,
+            4,
+            5,
+            8,
+            10
+          ],
+          "axes": {}
+        }
+      },
+      "identifying_buttons": {
+        "0": [
+          3
+        ],
+        "1": [],
+        "2": [
+          4
+        ]
+      },
+      "buttons_involved": [
+        1,
+        3,
+        4,
+        5,
+        8,
+        10
+      ]
+    },
+    "D": {
+      "positions": {
+        "0": {
+          "buttons_on": [
+            1,
+            3,
+            5,
+            8,
+            10
+          ]
+        },
+        "1": {
+          "buttons_on": [
+            1,
+            3,
+            8,
+            10
+          ],
+          "axes": {}
+        },
+        "2": {
+          "buttons_on": [
+            1,
+            3,
+            6,
+            8,
+            10
+          ],
+          "axes": {}
+        }
+      },
+      "identifying_buttons": {
+        "0": [
+          5
+        ],
+        "1": [],
+        "2": [
+          6
+        ]
+      },
+      "buttons_involved": [
+        1,
+        3,
+        5,
+        6,
+        8,
+        10
+      ]
+    },
+    "F": {
+      "positions": {
+        "0": {
+          "buttons_on": [
+            1,
+            3,
+            5,
+            8,
+            10
+          ]
+        },
+        "1": {
+          "buttons_on": [
+            1,
+            3,
+            5,
+            10
+          ],
+          "axes": {}
+        },
+        "2": {
+          "buttons_on": [
+            1,
+            3,
+            5,
+            7,
+            10
+          ],
+          "axes": {}
+        }
+      },
+      "identifying_buttons": {
+        "0": [
+          8
+        ],
+        "1": [],
+        "2": [
+          7
+        ]
+      },
+      "buttons_involved": [
+        1,
+        3,
+        5,
+        7,
+        8,
+        10
+      ]
+    },
+    "G": {
+      "positions": {
+        "0": {
+          "buttons_on": [
+            1,
+            3,
+            5,
+            8,
+            10
+          ]
+        },
+        "1": {
+          "buttons_on": [
+            1,
+            3,
+            5,
+            8
+          ],
+          "axes": {}
+        },
+        "2": {
+          "buttons_on": [
+            1,
+            3,
+            5,
+            8,
+            9
+          ],
+          "axes": {}
+        }
+      },
+      "identifying_buttons": {
+        "0": [
+          10
+        ],
+        "1": [],
+        "2": [
+          9
+        ]
+      },
+      "buttons_involved": [
+        1,
+        3,
+        5,
+        8,
+        9,
+        10
+      ]
+    }
+  },
+  "buttons_map": {
+    "button_I": {
+      "buttons_pressed": [
+        12
+      ],
+      "press_counts": {
+        "12": 1
+      },
+      "axes": {}
+    },
+    "button_reset": {
+      "buttons_pressed": [
+        13
+      ],
+      "press_counts": {
+        "13": 1
+      },
+      "axes": {}
+    },
+    "button_cancel": {
+      "buttons_pressed": [
+        14
+      ],
+      "press_counts": {
+        "14": 1
+      },
+      "axes": {}
+    },
+    "select_push": {
+      "buttons_pressed": [
+        15
+      ],
+      "press_counts": {
+        "15": 1
+      },
+      "axes": {}
+    },
+    "select_roll_left": {
+      "buttons_pressed": [
+        16
+      ],
+      "press_counts": {
+        "16": 179
+      },
+      "axes": {}
+    },
+    "select_roll_right": {
+      "buttons_pressed": [
+        17
+      ],
+      "press_counts": {
+        "17": 154
+      },
+      "axes": {}
+    },
+    "trim_lower_left_left": {
+      "buttons_pressed": [
+        18
+      ],
+      "axes": {}
+    },
+    "trim_lower_left_right": {
+      "buttons_pressed": [
+        19
+      ],
+      "axes": {}
+    },
+    "trim_upper_left_up": {
+      "buttons_pressed": [
+        21
+      ],
+      "axes": {}
+    },
+    "trim_upper_left_down": {
+      "buttons_pressed": [
+        20
+      ],
+      "axes": {}
+    },
+    "trim_upper_right_up": {
+      "buttons_pressed": [
+        25
+      ],
+      "axes": {}
+    },
+    "trim_upper_right_down": {
+      "buttons_pressed": [
+        24
+      ],
+      "axes": {}
+    },
+    "trim_lower_right_left": {
+      "buttons_pressed": [
+        22
+      ],
+      "axes": {}
+    },
+    "trim_lower_right_right": {
+      "buttons_pressed": [
+        23
+      ],
+      "axes": {}
+    }
+  },
+  "knobs": {
+    "r_knob": {
+      "axis": 7,
+      "one_end": -32767,
+      "other_end": 32767
+    },
+    "slider_left": {
+      "axis": 2,
+      "one_end": 26133,
+      "other_end": -32767
+    },
+    "slider_right": {
+      "axis": 5,
+      "one_end": -27499,
+      "other_end": 32213
+    }
+  }
+}

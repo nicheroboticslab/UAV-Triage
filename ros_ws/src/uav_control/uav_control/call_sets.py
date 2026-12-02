@@ -19,6 +19,7 @@ REPO = os.path.expanduser(os.environ.get("UAV_REPO", "~/UAV-Triage"))
 POOL_PATH = os.path.join(REPO, "calls", "pool.json")
 SET_DIR = os.path.join(REPO, "calls", "sets")
 MAX_CALLS = 5
+MAX_TRAINING_CALLS = 15     # Ben 24 Nov: the TRAINING set is exempt from the 5-call rule
 M_LAT = 111320.0
 
 
@@ -45,8 +46,9 @@ def resolve(set_id, home, cruise_alt_m=10.0, pool_path=POOL_PATH, set_dir=SET_DI
     cs, path = load_set(set_id, set_dir)
     pool = load_pool(pool_path)
     calls = cs.get("calls", [])
-    if not 1 <= len(calls) <= MAX_CALLS:
-        raise ValueError(f"{path}: {len(calls)} calls (must be 1-{MAX_CALLS})")
+    limit = MAX_TRAINING_CALLS if str(cs.get("set_id") or set_id).upper().startswith("TRAINING") else MAX_CALLS
+    if not 1 <= len(calls) <= limit:
+        raise ValueError(f"{path}: {len(calls)} calls (must be 1-{limit})")
     out, seen = [], set()
     for c in calls:
         loc_id = c["location"]
@@ -85,7 +87,15 @@ def route_metrics(calls, cruise_ms=14.0, dwell_s=45.0, power=None):
     and the energy if a battery_model.PowerModel is given."""
     pts = [(c["pos"][0], c["pos"][1]) for c in calls]
     best = None
-    for order in itertools.permutations(range(len(pts))):
+    if len(pts) > 8:                       # TRAINING (up to 15 calls): nearest-neighbour tour, not exact
+        left, cur, order = set(range(len(pts))), (0.0, 0.0), []
+        while left:
+            k = min(left, key=lambda i: math.dist(cur, pts[i]))
+            order.append(k); left.discard(k); cur = pts[k]
+        perms = [tuple(order)]
+    else:
+        perms = itertools.permutations(range(len(pts)))
+    for order in perms:
         path = [(0.0, 0.0)] + [pts[i] for i in order] + [(0.0, 0.0)]
         d = sum(math.dist(path[k], path[k + 1]) for k in range(len(path) - 1))
         if best is None or d < best[0]:
@@ -104,3 +114,42 @@ def route_metrics(calls, cruise_ms=14.0, dwell_s=45.0, power=None):
     if power is not None:
         m["energy_wh"] = round((power.level(cruise_ms) * transit_s + power.level(0.0) * dwell_s * len(calls)) / 3600, 2)
     return m
+
+
+# ---------------------------------------------------------------------------
+# Weather and time per call set (Ben 24 Nov), edited in the scenario editor:
+#   calls/sets/<SET>.json "environment": {
+#     "time_of_day": "day" | "dusk" | "night",
+#     "brightness": 0-100   (% of daylight; drives the camera darkening and the world light)
+#     "spotlight": true/false (drone light; default on unless day)
+#     "rain": "none" | "light" | "moderate" | "heavy",
+#     "wind_ms": m/s, "wind_from_deg": compass direction the wind comes FROM }
+# A set without "environment" keeps the pre-24-Nov look (night, spotlight, moderate rain, calm).
+# ---------------------------------------------------------------------------
+TIME_BRIGHTNESS = {"day": 100.0, "dusk": 55.0, "night": 25.0}
+RAIN_LEVELS = {"none": 0.0, "light": 0.5, "moderate": 1.0, "heavy": 1.8}
+
+
+def environment(set_id, set_dir=SET_DIR):
+    """Resolved environment of a set, or None if the set has none (legacy look)."""
+    try:
+        cs, _ = load_set(set_id, set_dir)
+    except Exception:
+        return None
+    env = cs.get("environment")
+    if not isinstance(env, dict):
+        return None
+    t = env.get("time_of_day", "night")
+    if t not in TIME_BRIGHTNESS:
+        t = "night"
+    b = float(env.get("brightness", TIME_BRIGHTNESS[t]))
+    rain = env.get("rain", "moderate")
+    ws = max(0.0, float(env.get("wind_ms", 0.0)))
+    wf = float(env.get("wind_from_deg", 270.0))
+    import math as _m
+    return {"time_of_day": t, "brightness": max(0.0, min(100.0, b)),
+            "spotlight": bool(env.get("spotlight", t != "day")),
+            "rain": rain if rain in RAIN_LEVELS else "moderate", "rain_factor": RAIN_LEVELS.get(rain, 1.0),
+            "wind_ms": ws, "wind_from_deg": wf % 360.0,
+            # air moves TOWARD the opposite direction: NED (north, east) components
+            "wind_ned_ms": [round(-ws * _m.cos(_m.radians(wf)), 3), round(-ws * _m.sin(_m.radians(wf)), 3)]}

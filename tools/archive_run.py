@@ -89,6 +89,29 @@ def archive(run_id, force=False):
             sys.exit(f"{run_id}: copy of {p} does not match the original")
         lines.append(f"{h1}  {os.path.basename(p)}")
         summary["files"].append({"name": os.path.basename(p), "sha256": h1, "bytes": os.path.getsize(p)})
+    # Ben 24 Nov: the study manager's actions around this run (from its last Launch before the
+    # run start until 5 min after the last file was written) -> manager_<run>.jsonl
+    mlog = os.path.join(DATA, "manager_log.jsonl")
+    if os.path.exists(mlog):
+        recs = []
+        for ln in open(mlog):
+            try:
+                recs.append(json.loads(ln))
+            except Exception:
+                pass
+        t0 = ts(run_id)
+        launches = [r["wall"] for r in recs if r.get("action") == "/api/launch" and r.get("wall", 0) <= t0 + 5]
+        start = max(launches) - 1 if launches else t0 - 600
+        end = max([os.path.getmtime(p) for p in files] + [t0]) + 300
+        sel = [r for r in recs if start <= r.get("wall", 0) <= end]
+        if sel:
+            q = os.path.join(dest, f"manager_{run_id}.jsonl")
+            with open(q, "w") as f:
+                f.write("".join(json.dumps(r) + "\n" for r in sel))
+            h = sha(q)
+            lines.append(f"{h}  {os.path.basename(q)}")
+            summary["files"].append({"name": os.path.basename(q), "sha256": h, "bytes": os.path.getsize(q),
+                                     "extracted_from": "manager_log.jsonl"})
     metas = sorted(glob.glob(os.path.join(dest, "meta_*.json")))
     meta = metas[0] if metas else None
     if meta:

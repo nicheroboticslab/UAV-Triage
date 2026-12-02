@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EGLe Grades</title>
+<style>
+:root{--bg:#0f1317;--card:#161b21;--line:#2a323b;--text:#e6ebf0;--mute:#8b97a3;--ok:#4cc28a;--bad:#e5645a;--warn:#e6b14c;--acc:#5aa9e6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+header h1{font-size:17px;margin:0}select,button{font:inherit;background:#0e1216;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 9px}
+button{cursor:pointer}.wrap{display:grid;grid-template-columns:340px 1fr;height:calc(100vh - 52px)}
+.list{border-right:1px solid var(--line);overflow:auto}.run{padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+.run:hover{background:#1b2229}.run.on{background:#1f2a35}.run .m{color:var(--mute);font-size:12px}
+.det{overflow:auto;padding:16px 22px}h2{font-size:18px;margin:0 0 6px}h3{font-size:15px;margin:22px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:12px}
+table{border-collapse:collapse;width:100%}td,th{padding:5px 8px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--mute);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.mute{color:var(--mute)}
+.pill{display:inline-block;padding:1px 8px;border-radius:9px;font-size:12px;font-weight:600}.p1{background:#5a1f1f}.p2{background:#5a3d14}.p3{background:#4a4a16}.p4{background:#1d3d2a}
+.big{font-size:22px;font-weight:600}
+/* Ben 24 Nov: fit one run on one screen */
+body.one .wrap{grid-template-columns:1fr}body.one .list{display:none}body.one header label{display:none}
+body.one .det{padding:10px 16px}body.one h3{margin:10px 0 6px}
+.calls{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:10px}.calls .card{margin:0;font-size:13px}
+.calls td,.calls th{padding:3px 6px}.tasks td,.tasks th{padding:3px 6px;font-size:12.5px}
+@media print{body{background:#fff;color:#000}header,.list{display:none}.wrap{display:block}.card{border-color:#999;background:#fff}.det{overflow:visible}}
+</style>
+</head>
+<body>
+<header><h1>Grades</h1>
+  <label>Participant <select id="who" onchange="list()"></select></label>
+  <label><input type="checkbox" id="tests" onchange="fill()"> include test runs</label>
+  <span style="flex:1"></span><button onclick="window.print()">Print / save PDF</button>
+  <button onclick="closeG()" style="background:#5a1f1f;border-color:#8a2f2f">✕ Close</button></header>
+<div class="wrap"><div class="list" id="list"></div><div class="det" id="det"><p class="mute">Choose a run on the left.</p></div></div>
+<script>
+// Ben 24 Nov: per-participant grade reports - what was answered vs what was actually there.
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const PRI={P1:'P1 Critical',P2:'P2 High',P3:'P3 Medium',P4:'P4 Low'};
+const FLD={scene_type:'Scene type',people:'People',worst:'Worst condition',water_depth:'Water depth',water_motion:'Water motion',priority:'Priority'};
+const VAL={none:'Nobody',roof:'Roof',bridge:'Bridge',ground:'Ground',car:'Car',mobile:'Mobile',limited:'Limited (walker)',immobile:'Immobile',
+           shallow:'Shallow',mid:'Mid',deep:'Deep',standing:'Standing',flowing:'Flowing',...PRI};
+const v=x=>x==null||x===''?'<span class="mute">–</span>':esc(VAL[x]??x);
+const t=s=>s==null?'–':`T+${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}`;
+let RUNS=[];
+async function load(){RUNS=(await (await fetch('/api/grades')).json()).runs||[];fill();}
+function fill(){const tests=$('tests').checked;const ps=[...new Set(RUNS.filter(r=>tests||!r.test).map(r=>r.participant))].sort();
+  const cur=$('who').value;$('who').innerHTML=`<option value="">All</option>`+ps.map(p=>`<option ${p===cur?'selected':''}>${esc(p)}</option>`).join('');list();}
+function list(){const tests=$('tests').checked,w=$('who').value;
+  const rs=RUNS.filter(r=>(tests||!r.test)&&(!w||r.participant===w));
+  $('list').innerHTML=rs.map(r=>`<div class="run" data-r="${r.run_id}" onclick="show('${r.run_id}')"><b>${esc(r.who)}</b> · block ${r.block??'–'} · set ${esc(r.set_id)}
+    <div class="m">${r.run_id} · ${esc(r.condition||'')} · score <b>${r.score??'–'}</b> / ${r.max??'–'} · calls ${r.calls}</div></div>`).join('')||'<p class="mute" style="padding:12px">No graded runs.</p>';}
+function scene(sc){if(!sc)return '<span class="mute">scene unknown</span>';
+  const n=sc.setting==='car'?sc.occupants:(sc.mobile+sc.limited+sc.immobile);
+  if(!n)return `${esc(VAL[sc.setting]||sc.setting)} – <b>nobody there</b>`+(sc.depth&&sc.depth!=='none'?`, ${v(sc.depth)} ${v(sc.motion)} water`:'');
+  const who=sc.setting==='car'?`${sc.occupants} inside the car`:[['mobile','mobile'],['limited','with a walker'],['immobile','immobile']].filter(([k])=>sc[k]).map(([k,l])=>`${sc[k]} ${l}`).join(', ');
+  return `${esc(VAL[sc.setting]||sc.setting)} – ${who}; water ${sc.depth==='none'?'none':`${v(sc.depth)}, ${v(sc.motion)}`}`;}
+const PART={p1_p2:'P1/P2 calls',p3_p4:'P3/P4 calls',tasks:'Secondary tasks',condition:'Condition'};
+async function show(rid){document.querySelectorAll('.run').forEach(e=>e.classList.toggle('on',e.dataset.r===rid));
+  const g=await (await fetch('/api/grade?run='+rid)).json();if(g.error){$('det').innerHTML=`<p class="bad">${esc(g.error)}</p>`;return;}
+  const s=g.session||{},sm=g.summary||{},sc=g.score||{},w=(sc.weights||{}).priority_weights||{};
+  let h=`<h2>${esc(s.participant||'TEST')} · block ${s.block??'–'} · set ${esc(g.set_id)}</h2>
+   <div class="mute">Run ${g.run_id} · ${esc(s.condition||'')}${s.tau_s!=null?' · tau '+s.tau_s+' s':''}${s.test?' · TEST'+(s.test_of?' of '+esc(s.test_of):''):''} · answer key ${esc(g.key_version||'')}</div>
+   <div class="card" style="margin-top:12px"><span class="big">Score ${sc.score??'–'} / 100</span><br>
+   ${Object.entries(sc.parts||{}).map(([k,x])=>`${esc(PART[k]||k)} <b>${(+x).toFixed(1)}</b> / ${(sc.available||{})[k]??'–'}`).join(' · ')}<br>
+   Calls reported ${sm.calls_reported}/${sm.calls} · fields correct ${sm.fields_correct}/${sm.fields_scored_reported} · priorities correct ${sm.priority_correct} ·
+   tasks correct ${sm.tasks_correct}/${sm.tasks_shown} (answered ${sm.tasks_answered}) · vehicle ${sm.vehicle_survived===false?'<b class="bad">lost</b>':'survived'}
+   ${(sm.missed_p1_p2||[]).length?` · <b class="bad">missed P1/P2: ${sm.missed_p1_p2.join(', ')}</b>`:''}</div>`;
+  h+='<h3>Reports – answer vs. what was actually there</h3><div class="calls">';
+  for(const r of g.reports||[]){const key=r.key||{},ans=r.answer||{},f=r.fields||{};const tp=r.truth_priority;
+    const pts=(+(r.points||0)).toFixed(1),mx=(+(r.max_points||0)).toFixed(1);
+    h+=`<div class="card"><b>${esc(r.call)}</b> <span class="mute">(${esc(r.location||'')})</span> <span class="pill ${(tp||'').toLowerCase()}">${esc(PRI[tp]||tp||'')}</span>
+      <div style="margin:4px 0 8px">Actually there: ${scene(r.scene_spec)}</div>`;
+    if(!r.reported){h+=`<b class="bad">Not reported</b> – 0 / ${mx} points</div>`;continue;}
+    h+=`<div class="mute">Reported ${t(r.last_submit_s)}${r.submissions>1?` (revised ${r.submissions} times; first ${t(r.first_submit_s)})`:''} <br>Report time ${r.response_s!=null?(r.response_s/60).toFixed(1)+' min':'–'} after the call started (×${r.time_factor??'–'}) · ${r.fields_correct}/${r.fields_scored} fields · <b>${pts} / ${mx} points</b>${r.min_credit?' <span class="mute">(minimum 1 point for filing a report)</span>':''}</div>
+      <table><tr><th>Field</th><th>Their answer</th><th>Correct answer</th><th></th></tr>`+
+      Object.keys(FLD).filter(k=>k in key||k in ans).map(k=>{const graded=k in f;const ok=f[k];
+        return `<tr><td>${FLD[k]}</td><td class="${graded?(ok?'ok':'bad'):''}">${v(ans[k])}</td><td>${v(key[k])}</td><td>${graded?(ok?'<span class="ok">✓</span>':'<span class="bad">✗</span>'):'<span class="mute">not graded</span>'}</td></tr>`;}).join('')+'</table></div>';}
+  h+='</div>';
+  const ts=(g.tasks||[]).filter(x=>x.status!=='not_shown');
+  h+=`<h3>Secondary tasks (${ts.length} shown)</h3><div class="card tasks"><table><tr><th>Task</th><th>Question</th><th>Status</th><th>Their answer</th><th>Correct</th><th></th><th>Time</th></tr>`+
+    ts.map(x=>{const a=x.answer?Object.values(x.answer).join(', '):'';const k=x.key==null?'':(Array.isArray(x.key)?x.key.join(' or '):(typeof x.key==='object'?Object.entries(x.key).map(([a,b])=>a+' '+b).join(', '):x.key));
+      return `<tr><td>${esc(x.id)} <span class="mute">${esc(x.kind)}</span></td><td>${esc(x.text||'')}</td><td>${esc(x.status)}</td><td>${esc(a)||'<span class="mute">–</span>'}</td><td>${esc(k)||'<span class="mute">–</span>'}</td>
+        <td>${x.status==='answered'?(x.correct?'<span class="ok">✓</span>':(x.close?`<span style="color:#c90">close (${x.credit})</span>`:`<span class="bad">✗ (${x.credit})</span>`)):(x.status==='expired'?'<span class="bad">0</span>':'<span class="mute">–</span>')}</td><td>${x.response_s!=null?Math.round(x.response_s)+' s':''}</td></tr>`;}).join('')+'</table></div>';
+  const c=g.condition||{};if(Object.keys(c).length)h+=`<h3>Vehicle</h3><div class="card">Final condition ${c.final_pct??'–'}%${c.destroyed?' · <b class="bad">destroyed</b>':''} · impacts ${c.impacts??0} · ground impacts ${c.ground_impacts??0} · no-fly entries ${c.nofly_entries??0} (${Math.round(c.nofly_s||0)} s inside)</div>`;
+  $('det').innerHTML=h;}
+// Ben 24 Nov: close this tab; if the browser refuses (not opened by the manager), go back to it
+function closeG(){if(window.parent!==window){window.parent.postMessage('closeGrades','*');return;}
+  window.close();setTimeout(()=>{location.href='/';},300);}
+// ?run=<id>: open that run straight away, full width (used by the after-Stop pop-up)
+const Q=new URLSearchParams(location.search);
+if(Q.get('run')){document.body.classList.add('one');load().then(()=>show(Q.get('run')));}else load();
+</script>
+</body>
+</html>

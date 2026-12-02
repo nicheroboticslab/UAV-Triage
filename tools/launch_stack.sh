@@ -1,5 +1,11 @@
 #!/bin/bash
-# UAV-Triage Config A — launcher with real readiness checks
+# UAV-Triage Config A — simulator stack launcher with real readiness checks
+#
+# Ben 23 Nov: formerly run_config_a.sh at the top of the repo. The study is now run from
+# the study manager (./run.sh), whose Launch button runs this script with the session set
+# there. It still works on its own as a backup:
+#   bash tools/launch_stack.sh            # session.json as it is
+#   bash tools/launch_stack.sh P08 3      # participant P08, block 3
 #
 # Every stage opens as its own separate gnome-terminal window running a
 # generated script file. Chaining multiple --tab blocks in one gnome-terminal
@@ -7,10 +13,9 @@
 # mis-assigned or duplicated), so this version avoids that entirely: one
 # process, one window, no chaining, no inline multi-line command strings.
 #
-# Usage:
-#   chmod +x run_config_a.sh
-#   ./run_config_a.sh            # uses session.json as it is
-#   ./run_config_a.sh P07 3      # participant P07, block 3 (writes session.json first)
+# Usage (old name run_config_a.sh):
+#   bash tools/launch_stack.sh            # uses session.json as it is
+#   bash tools/launch_stack.sh P07 3      # participant P07, block 3 (writes session.json first)
 #
 # World: tools/start_world.sh <call_set from session.json>; PX4 binds to egle_drone.
 
@@ -29,6 +34,9 @@ if [ $# -ge 2 ]; then
     echo ""
 fi
 
+# Ben 18 Nov: study.json is the central config; session.json is generated from it.
+[ -z "$UAV_SESSION" ] && python3 "$REPO_DIR/ros_ws/src/uav_control/uav_control/study_config.py" --sync
+
 # Gazebo world = the call set named in session.json (UAV_SESSION overrides the path).
 SESSION_FILE="${UAV_SESSION:-$REPO_DIR/session.json}"
 WORLD_SET=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['block'].get('call_set') or '')" "$SESSION_FILE")
@@ -37,9 +45,15 @@ if [ -z "$WORLD_SET" ]; then
     WORLD_SET="BASELINE"
 fi
 echo "Session: $SESSION_FILE | world / call set: $WORLD_SET"
+# Ben 24 Nov: rebuild the world automatically if it is missing or older than its inputs.
+python3 "$REPO_DIR/tools/ensure_world.py" "$WORLD_SET" || { echo "World build failed - launch stopped (see output above)."; exit 1; }
+# Ben 24 Nov: the LLM must be on the GPU (after sleep/reboot Ollama can fall back to the CPU
+# and every AI query times out). Checks, fixes (sudo password in this window) and re-checks.
+python3 "$REPO_DIR/tools/ensure_gpu.py" || { echo "LLM not on the GPU - launch stopped."; exit 1; }
 python3 "$REPO_DIR/tools/displays.py" || echo "WARNING: could not read monitor layout (windows open where the window manager puts them)"
 
 mkdir -p "$TAB_DIR"
+bash "$REPO_DIR/tools/tidy_windows.sh" snapshot "$TAB_DIR/windows_before"   # Ben 24 Nov (see below)
 # Session id + window PIDs, used by tools/stop_session.sh (dashboard Q Q) to close
 # only the windows this launcher opened.
 SESSION_ID="$(date +%s)-$$"
@@ -222,8 +236,11 @@ gnome-terminal --window --title="4-Pilot-Script" -- bash "$TAB_DIR/4_pilot.sh"
 echo ""
 echo "Simulation ready. Drone is on the ground, disarmed."
 echo ""
+# Ben 24 Nov: minimize the helper windows opened by this launch (terminals, Gazebo, QGC);
+# the portal and camera view stay up. Runs 60 s in the background to catch late windows.
+bash "$REPO_DIR/tools/tidy_windows.sh" minimize "$TAB_DIR/windows_before" 60 > "$LOG_DIR/tidy_windows.log" 2>&1 &
 python3 "$REPO_DIR/start_gate.py" || { echo "Start cancelled — simulation left running."; exit 1; }
 touch /tmp/uav_start_signal   # the waiting pilot script arms, takes off; control live once airborne
 
 echo ""
-echo "Mission started. Fly with the controller; hold Back for 2 s to stop the session."
+echo "Mission started. Stop the run from the study manager (Stop), or hold Cancel 5 s on the controller."

@@ -36,5 +36,7 @@
     "reach_m": 15.0,
     "look_s": 5.0,
     "grace_s": 15.0
-  }
+  },
+  "ai_only": true,
+  "_ai_only_note": "Ben 18 Nov: false = route planner + LLM intent (tested 7 Nov); true = AI chooses every target (AI-only, untested). Switch here."
 }
