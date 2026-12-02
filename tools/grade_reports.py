@@ -344,6 +344,10 @@ def grade(arg):
         print(f"{rid}: no portal logs")
         return None
     truth = truth_for(f["meta"], cfg.get("set_id"))
+    # Ben 30 Nov: a report the participant was filing that the portal lost, entered by the researcher
+    for _ar in run_override(rid).get("added_reports") or []:
+        reps.append({"type": "submit", "call": _ar["call"], "fields": dict(_ar["fields"]), "revision": 1,
+                     "t_s": float(_ar["t_s"]), "added_by_researcher": True})
     _kv = key_version(truth)
     try:
         bands = json.load(open(os.path.join(REPO, "calls", "tasks", f"{cfg['set_id']}.json")))["dist_bands"]
@@ -364,6 +368,14 @@ def grade(arg):
             out["condition"]["logged"] = {k: out["condition"][k] for k in ("final_pct", "destroyed")}
             out["condition"].update(final_pct=0.0, destroyed=True, battery_out_s=_bo.get("t_s"))
     _ov = run_override(rid)
+    for _t in out.get("tasks") or []:          # Ben 30 Nov: task logged as shown but never displayed
+        if _t.get("id") in (_ov.get("tasks_not_shown") or []):
+            _t["status_logged"], _t["status"] = _t["status"], "not_shown"
+        if _t.get("id") in (_ov.get("task_credit") or {}):    # researcher-credited task
+            _t["status_logged"], _t["credit_logged"] = _t["status"], _t.get("credit")
+            _t["status"], _t["credit"], _t["correct"] = "answered", float(_ov["task_credit"][_t["id"]]), True
+    if _ov.get("call_credit"):
+        out["call_credit"] = _ov["call_credit"]
     if _ov.get("session"):           # Ben 27 Nov: run launched under the wrong participant ID
         out["session_logged"] = dict(out["session"] or {})
         out["session"] = {**(out["session"] or {}), **_ov["session"]}
@@ -462,6 +474,12 @@ def composite(out):
     W = cfg["weights"]
     rs, ts, c = out["reports"], out["tasks"], out.get("condition") or {}
     score_calls(rs, cfg)
+    # Ben 30 Nov: researcher-credited calls (simulator failure before the participant could finish a call)
+    for r in rs:
+        cr = (out.get("call_credit") or {}).get(r["call"])
+        if cr:
+            r["credited"] = cr
+            r["points"] = round(r["max_points"] * float(cr.get("accuracy", 1.0)) * float(cr.get("time_factor", 1.0)), 3)
     parts, avail = {}, {}
     for g in ("p1_p2", "p3_p4"):
         mine = [r for r in rs if r["group"] == g]
